@@ -1,0 +1,521 @@
+{
+  "1": [
+    {
+      "number": 1,
+      "text": "بِسْمِ [h:1[ٱ]للَّهِ [h:2[ٱ][l[ل]رَّحْمَ[n[ـٰ]نِ [h:3[ٱ][l[ل]رَّح[p[ِي]مِ",
+      "surah": {
+        "number": 1,
+        "name": "سُورَةُ ٱلْفَاتِحَةِ",
+        "englishName": "Al-Faatiha",
+        "englishNameTranslation": "The Opening",
+        "numberOfAyahs": 7,
+        "revelationType": "Meccan"
+      },
+      "numberInSurah": 1,
+      "juz": 1,
+      "manzil": 1,
+      "page": 1,
+      "ruku": 1,
+      "hizbQuarter": 1,
+      "sajda": false
+    },
+    {
+      "number": 2,
+      "text": "ٱلْحَمْدُ لِلَّهِ رَبِّ [h:4[ٱ]لْعَ[n[ـٰ]لَم[p[ِي]نَ",
+      "surah": {
+        "number": 1,
+        "name": "سُورَةُ ٱلْفَاتِحَةِ",
+        "englishName": "Al-Faatiha",
+        "englishNameTranslation": "The Opening",
+        "numberOfAyahs": 7,
+        "revelationType": "Meccan"
+      },
+      "numberInSurah": 2,
+      "juz": 1,
+      "manzil": 1,
+      "page": 1,
+      "ruku": 1,
+      "hizbQuarter": 1,
+      "sajda": false
+    },
+    {
+      "number": 3,
+      "text": "ٱ[l[ل]رَّحْمَ[n[ـٰ]نِ [h:3[ٱ][l[ل]رَّح[p[ِي]مِ",
+      "surah": {
+        "number": 1,
+        "name": "سُورَةُ ٱلْفَاتِحَةِ",
+        "englishName": "Al-Faatiha",
+        "englishNameTranslation": "The Opening",
+        "numberOfAyahs": 7,
+        "revelationType": "Meccan"
+      },
+      "numberInSurah": 3,
+      "juz": 1,
+      "manzil": 1,
+      "page": 1,
+      "ruku": 1,
+      "hizbQuarter": 1,
+      "sajda": false
+    },
+    {
+      "number": 4,
+      "text": "مَ[n[ـٰ]لِكِ يَوْمِ [h:5[ٱ][l[ل]دّ[p[ِي]نِ",
+      "surah": {
+        "number": 1,
+        "name": "سُورَةُ ٱلْفَاتِحَةِ",
+        "englishName": "Al-Faatiha",
+        "englishNameTranslation": "The Opening",
+        "numberOfAyahs": 7,
+        "revelationType": "Meccan"
+      },
+      "numberInSurah": 4,
+      "juz": 1,
+      "manzil": 1,
+      "page": 1,
+      "ruku": 1,
+      "hizbQuarter": 1,
+      "sajda": false
+    },
+    {
+      "number": 5,
+      "text": "إِيَّاكَ نَعْبُدُ وَإِيَّاكَ نَسْتَع[p[ِي]نُ",
+      "surah": {
+        "number": 1,
+        "name": "سُورَةُ ٱلْفَاتِحَةِ",
+        "englishName": "Al-Faatiha",
+        "englishNameTranslation": "The Opening",
+        "numberOfAyahs": 7,
+        "revelationType": "Meccan"
+      },
+      "numberInSurah": 5,
+      "juz": 1,
+      "manzil": 1,
+      "page": 1,
+      "ruku": 1,
+      "hizbQuarter": 1,
+      "sajda": false
+    },
+    {
+      "number": 6,
+      "text": "ٱهْدِنَا [h:6[ٱ][l[ل]صِّر[n[َٲ]طَ [h:7[ٱ]لْمُسْتَق[p[ِي]مَ",
+      "surah": {
+        "number": 1,
+        "name": "سُورَةُ ٱلْفَاتِحَةِ",
+        "englishName": "Al-Faatiha",
+        "englishNameTranslation": "The Opening",
+        "numberOfAyahs": 7,
+        "revelationType": "Meccan"
+      },
+      "numberInSurah": 6,
+      "juz": 1,
+      "manzil": 1,
+      "page": 1,
+      "ruku": 1,
+      "hizbQuarter": 1,
+      "sajda": false
+    },
+    {
+      "number": 7,
+      "text": "صِر[n[َٲ]طَ [h:8[ٱ]لَّذِينَ أَنْعَمْتَ عَلَيْهِمْ غَيْرِ [h:9[ٱ]لْمَغْضُوبِ عَلَيْهِمْ وَلَا [h:10[ٱ][l[ل]ضّ[m[َا]ٓلّ[p[ِي]نَ",
+      "surah": {
+        "number": 1,
+        "name": "سُورَةُ ٱلْفَاتِحَةِ",
+        "englishName": "Al-Faatiha",
+        "englishNameTranslation": "The Opening",
+        "numberOfAyahs": 7,
+        "revelationType": "Meccan"
+      },
+      "numberInSurah": 7,
+      "juz": 1,
+      "manzil": 1,
+      "page": 1,
+      "ruku": 1,
+      "hizbQuarter": 1,
+      "sajda": false
+    }
+  ],
+  "2": [
+    {
+      "number": 8,
+      "text": "ا[m[لٓ][m[مٓ]",
+      "surah": {
+        "number": 2,
+        "name": "سُورَةُ البَقَرَةِ",
+        "englishName": "Al-Baqara",
+        "englishNameTranslation": "The Cow",
+        "numberOfAyahs": 286,
+        "revelationType": "Medinan"
+      },
+      "numberInSurah": 1,
+      "juz": 1,
+      "manzil": 1,
+      "page": 2,
+      "ruku": 2,
+      "hizbQuarter": 1,
+      "sajda": false
+    },
+    {
+      "number": 9,
+      "text": "ذ[n[َٲ]لِكَ [h:11[ٱ]لْكِتَ[n[ـٰ]بُ لَا رَيْبَ‌ۛ فِيهِ‌ۛ هُ[u:12[دًى ل]ِّلْمُتَّق[p[ِي]نَ",
+      "surah": {
+        "number": 2,
+        "name": "سُورَةُ البَقَرَةِ",
+        "englishName": "Al-Baqara",
+        "englishNameTranslation": "The Cow",
+        "numberOfAyahs": 286,
+        "revelationType": "Medinan"
+      },
+      "numberInSurah": 2,
+      "juz": 1,
+      "manzil": 1,
+      "page": 2,
+      "ruku": 2,
+      "hizbQuarter": 1,
+      "sajda": false
+    },
+    {
+      "number": 10,
+      "text": "ٱلَّذِينَ يُؤْمِنُونَ بِ[h:13[ٱ]لْغَيْبِ وَيُقِيمُونَ [h:14[ٱ][l[ل]صَّلَ[s[و][n[ٲ]ةَ وَمِ[g[مّ]َا رَزَ[q:15[قْ]نَ[n[ـٰ]هُمْ يُ[f:16[نف]ِق[p[ُو]نَ",
+      "surah": {
+        "number": 2,
+        "name": "سُورَةُ البَقَرَةِ",
+        "englishName": "Al-Baqara",
+        "englishNameTranslation": "The Cow",
+        "numberOfAyahs": 286,
+        "revelationType": "Medinan"
+      },
+      "numberInSurah": 3,
+      "juz": 1,
+      "manzil": 1,
+      "page": 2,
+      "ruku": 2,
+      "hizbQuarter": 1,
+      "sajda": false
+    },
+    {
+      "number": 11,
+      "text": "وَ[h:9999[ٱ]لَّذِينَ يُؤْمِنُونَ بِم[o[َآ] أُ[f:17[نز]ِلَ إِلَيْكَ وَم[o[َآ] أُ[f:17[نز]ِلَ مِ[f:18[ن ق]َ[q:19[بْ]لِكَ وَبِ[h:20[ٱ]لْأَخِرَةِ هُمْ يُوقِن[p[ُو]نَ",
+      "surah": {
+        "number": 2,
+        "name": "سُورَةُ البَقَرَةِ",
+        "englishName": "Al-Baqara",
+        "englishNameTranslation": "The Cow",
+        "numberOfAyahs": 286,
+        "revelationType": "Medinan"
+      },
+      "numberInSurah": 4,
+      "juz": 1,
+      "manzil": 1,
+      "page": 2,
+      "ruku": 2,
+      "hizbQuarter": 1,
+      "sajda": false
+    },
+    {
+      "number": 12,
+      "text": "أُ[s[وْ]لَ[o[ـٰٓ]ئِكَ عَلَىٰ هُ[a:21[دًى م]ّ[u:22[ِن ر]َّبِّهِمْ‌ۖ وَأُ[s[وْ]لَ[o[ـٰٓ]ئِكَ هُمُ [h:23[ٱ]لْمُفْلِح[p[ُو]نَ",
+      "surah": {
+        "number": 2,
+        "name": "سُورَةُ البَقَرَةِ",
+        "englishName": "Al-Baqara",
+        "englishNameTranslation": "The Cow",
+        "numberOfAyahs": 286,
+        "revelationType": "Medinan"
+      },
+      "numberInSurah": 5,
+      "juz": 1,
+      "manzil": 1,
+      "page": 2,
+      "ruku": 2,
+      "hizbQuarter": 1,
+      "sajda": false
+    }
+  ],
+  "604": [
+    {
+      "number": 6222,
+      "text": "قُلْ هُوَ [h:8078[ٱ]للَّهُ أَحَ[q[د]ٌ",
+      "surah": {
+        "number": 112,
+        "name": "سُورَةُ الإِخۡلَاصِ",
+        "englishName": "Al-Ikhlaas",
+        "englishNameTranslation": "Sincerity",
+        "numberOfAyahs": 4,
+        "revelationType": "Meccan"
+      },
+      "numberInSurah": 1,
+      "juz": 30,
+      "manzil": 7,
+      "page": 604,
+      "ruku": 554,
+      "hizbQuarter": 240,
+      "sajda": false
+    },
+    {
+      "number": 6223,
+      "text": "ٱللَّهُ [h:14675[ٱ][l[ل]صَّمَ[q[د]ُ",
+      "surah": {
+        "number": 112,
+        "name": "سُورَةُ الإِخۡلَاصِ",
+        "englishName": "Al-Ikhlaas",
+        "englishNameTranslation": "Sincerity",
+        "numberOfAyahs": 4,
+        "revelationType": "Meccan"
+      },
+      "numberInSurah": 2,
+      "juz": 30,
+      "manzil": 7,
+      "page": 604,
+      "ruku": 554,
+      "hizbQuarter": 240,
+      "sajda": false
+    },
+    {
+      "number": 6224,
+      "text": "لَمْ يَلِ[q:14676[دْ] وَلَمْ يُولَ[q:14677[دْ]",
+      "surah": {
+        "number": 112,
+        "name": "سُورَةُ الإِخۡلَاصِ",
+        "englishName": "Al-Ikhlaas",
+        "englishNameTranslation": "Sincerity",
+        "numberOfAyahs": 4,
+        "revelationType": "Meccan"
+      },
+      "numberInSurah": 3,
+      "juz": 30,
+      "manzil": 7,
+      "page": 604,
+      "ruku": 554,
+      "hizbQuarter": 240,
+      "sajda": false
+    },
+    {
+      "number": 6225,
+      "text": "وَلَمْ يَك[u:2596[ُن ل]َّهُ[n[ۥ] كُفُوًا أَحَ[q[د]ُۢ",
+      "surah": {
+        "number": 112,
+        "name": "سُورَةُ الإِخۡلَاصِ",
+        "englishName": "Al-Ikhlaas",
+        "englishNameTranslation": "Sincerity",
+        "numberOfAyahs": 4,
+        "revelationType": "Meccan"
+      },
+      "numberInSurah": 4,
+      "juz": 30,
+      "manzil": 7,
+      "page": 604,
+      "ruku": 554,
+      "hizbQuarter": 240,
+      "sajda": false
+    },
+    {
+      "number": 6226,
+      "text": "قُلْ أَعُوذُ بِرَبِّ [h:14678[ٱ]لْفَلَ[q[ق]ِ",
+      "surah": {
+        "number": 113,
+        "name": "سُورَةُ الفَلَقِ",
+        "englishName": "Al-Falaq",
+        "englishNameTranslation": "The Dawn",
+        "numberOfAyahs": 5,
+        "revelationType": "Meccan"
+      },
+      "numberInSurah": 1,
+      "juz": 30,
+      "manzil": 7,
+      "page": 604,
+      "ruku": 555,
+      "hizbQuarter": 240,
+      "sajda": false
+    },
+    {
+      "number": 6227,
+      "text": "مِ[f:14679[ن ش]َرِّ مَا خَلَ[q[ق]َ",
+      "surah": {
+        "number": 113,
+        "name": "سُورَةُ الفَلَقِ",
+        "englishName": "Al-Falaq",
+        "englishNameTranslation": "The Dawn",
+        "numberOfAyahs": 5,
+        "revelationType": "Meccan"
+      },
+      "numberInSurah": 2,
+      "juz": 30,
+      "manzil": 7,
+      "page": 604,
+      "ruku": 555,
+      "hizbQuarter": 240,
+      "sajda": false
+    },
+    {
+      "number": 6228,
+      "text": "وَمِ[f:14680[ن ش]َرِّ غَاسِقٍ إِذَا وَقَ[q[ب]َ",
+      "surah": {
+        "number": 113,
+        "name": "سُورَةُ الفَلَقِ",
+        "englishName": "Al-Falaq",
+        "englishNameTranslation": "The Dawn",
+        "numberOfAyahs": 5,
+        "revelationType": "Meccan"
+      },
+      "numberInSurah": 3,
+      "juz": 30,
+      "manzil": 7,
+      "page": 604,
+      "ruku": 555,
+      "hizbQuarter": 240,
+      "sajda": false
+    },
+    {
+      "number": 6229,
+      "text": "وَمِ[f:14680[ن ش]َرِّ [h:14681[ٱ][l[ل][g[نّ]َفَّ[n[ـٰ]ثَ[n[ـٰ]تِ فِى [h:14682[ٱ]لْعُقَ[q[د]ِ",
+      "surah": {
+        "number": 113,
+        "name": "سُورَةُ الفَلَقِ",
+        "englishName": "Al-Falaq",
+        "englishNameTranslation": "The Dawn",
+        "numberOfAyahs": 5,
+        "revelationType": "Meccan"
+      },
+      "numberInSurah": 4,
+      "juz": 30,
+      "manzil": 7,
+      "page": 604,
+      "ruku": 555,
+      "hizbQuarter": 240,
+      "sajda": false
+    },
+    {
+      "number": 6230,
+      "text": "وَمِ[f:14680[ن ش]َرِّ حَاسِدٍ إِذَا حَسَ[q[د]َ",
+      "surah": {
+        "number": 113,
+        "name": "سُورَةُ الفَلَقِ",
+        "englishName": "Al-Falaq",
+        "englishNameTranslation": "The Dawn",
+        "numberOfAyahs": 5,
+        "revelationType": "Meccan"
+      },
+      "numberInSurah": 5,
+      "juz": 30,
+      "manzil": 7,
+      "page": 604,
+      "ruku": 555,
+      "hizbQuarter": 240,
+      "sajda": false
+    },
+    {
+      "number": 6231,
+      "text": "قُلْ أَعُوذُ بِرَبِّ [h:14683[ٱ][l[ل][g[نّ][p[َا]سِ",
+      "surah": {
+        "number": 114,
+        "name": "سُورَةُ النَّاسِ",
+        "englishName": "An-Naas",
+        "englishNameTranslation": "Mankind",
+        "numberOfAyahs": 6,
+        "revelationType": "Meccan"
+      },
+      "numberInSurah": 1,
+      "juz": 30,
+      "manzil": 7,
+      "page": 604,
+      "ruku": 556,
+      "hizbQuarter": 240,
+      "sajda": false
+    },
+    {
+      "number": 6232,
+      "text": "مَلِكِ [h:14684[ٱ][l[ل][g[نّ][p[َا]سِ",
+      "surah": {
+        "number": 114,
+        "name": "سُورَةُ النَّاسِ",
+        "englishName": "An-Naas",
+        "englishNameTranslation": "Mankind",
+        "numberOfAyahs": 6,
+        "revelationType": "Meccan"
+      },
+      "numberInSurah": 2,
+      "juz": 30,
+      "manzil": 7,
+      "page": 604,
+      "ruku": 556,
+      "hizbQuarter": 240,
+      "sajda": false
+    },
+    {
+      "number": 6233,
+      "text": "إِلَ[n[ـٰ]هِ [h:14685[ٱ][l[ل][g[نّ][p[َا]سِ",
+      "surah": {
+        "number": 114,
+        "name": "سُورَةُ النَّاسِ",
+        "englishName": "An-Naas",
+        "englishNameTranslation": "Mankind",
+        "numberOfAyahs": 6,
+        "revelationType": "Meccan"
+      },
+      "numberInSurah": 3,
+      "juz": 30,
+      "manzil": 7,
+      "page": 604,
+      "ruku": 556,
+      "hizbQuarter": 240,
+      "sajda": false
+    },
+    {
+      "number": 6234,
+      "text": "مِ[f:14679[ن ش]َرِّ [h:14686[ٱ]لْوَسْوَاسِ [h:14687[ٱ]لْخَ[g[نّ][p[َا]سِ",
+      "surah": {
+        "number": 114,
+        "name": "سُورَةُ النَّاسِ",
+        "englishName": "An-Naas",
+        "englishNameTranslation": "Mankind",
+        "numberOfAyahs": 6,
+        "revelationType": "Meccan"
+      },
+      "numberInSurah": 4,
+      "juz": 30,
+      "manzil": 7,
+      "page": 604,
+      "ruku": 556,
+      "hizbQuarter": 240,
+      "sajda": false
+    },
+    {
+      "number": 6235,
+      "text": "ٱلَّذِى يُوَسْوِسُ فِى صُدُورِ [h:14688[ٱ][l[ل][g[نّ][p[َا]سِ",
+      "surah": {
+        "number": 114,
+        "name": "سُورَةُ النَّاسِ",
+        "englishName": "An-Naas",
+        "englishNameTranslation": "Mankind",
+        "numberOfAyahs": 6,
+        "revelationType": "Meccan"
+      },
+      "numberInSurah": 5,
+      "juz": 30,
+      "manzil": 7,
+      "page": 604,
+      "ruku": 556,
+      "hizbQuarter": 240,
+      "sajda": false
+    },
+    {
+      "number": 6236,
+      "text": "مِنَ [h:6531[ٱ]لْجِ[g[نّ]َةِ وَ[h:824[ٱ][l[ل][g[نّ][p[َا]سِ",
+      "surah": {
+        "number": 114,
+        "name": "سُورَةُ النَّاسِ",
+        "englishName": "An-Naas",
+        "englishNameTranslation": "Mankind",
+        "numberOfAyahs": 6,
+        "revelationType": "Meccan"
+      },
+      "numberInSurah": 6,
+      "juz": 30,
+      "manzil": 7,
+      "page": 604,
+      "ruku": 556,
+      "hizbQuarter": 240,
+      "sajda": false
+    }
+  ]
+}

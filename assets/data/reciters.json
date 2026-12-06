@@ -1,0 +1,181 @@
+[
+  {
+    "id": "husary",
+    "name": "الشيخ محمود خليل الحصري",
+    "riwayah": "حفص عن عاصم من طريق الشاطبية",
+    "style": "مرتل",
+    "audioIdentifier": "Husary_128kbps",
+    "sourceName": "مجمع الملك فهد لطباعة المصحف الشريف / EveryAyah",
+    "bio": "شيخ عموم المقارئ المصرية الأسبق، يُعد المرجع الأول في ضبط أحكام التجويد ومخارج الحروف وصحة الأداء والوقف والابتداء.",
+    "sampleAyahUrl": "https://everyayah.com/data/Husary_128kbps/001001.mp3",
+    "quranComId": 6
+  },
+  {
+    "id": "husary_muallim",
+    "name": "الشيخ محمود خليل الحصري (المصحف المعلم)",
+    "riwayah": "حفص عن عاصم من طريق الشاطبية",
+    "style": "معلم",
+    "audioIdentifier": "Husary_Muallim_128kbps",
+    "sourceName": "تسجيلات المصحف المعلم المعتمدة للأزهر الشريف",
+    "bio": "تسجيل تعليمي فريد مصمم خصيصًا للتكرار والتدريب وتوضيح أزمنة المدود والغُنَن بدقة تامة.",
+    "sampleAyahUrl": "https://everyayah.com/data/Husary_Muallim_128kbps/001001.mp3",
+    "quranComId": 12
+  },
+  {
+    "id": "minshawy",
+    "name": "الشيخ محمد صديق المنشاوي",
+    "riwayah": "حفص عن عاصم من طريق الشاطبية",
+    "style": "مرتل",
+    "audioIdentifier": "Minshawy_Murattal_128kbps",
+    "sourceName": "إذاعة القرآن الكريم بمصر / EveryAyah",
+    "bio": "صاحب الصوت الخاشع الباكي، تميّز بدقة أحكام التجويد والترتيل الرصين وسلامة الأداء.",
+    "sampleAyahUrl": "https://everyayah.com/data/Minshawy_Murattal_128kbps/001001.mp3",
+    "quranComId": 9
+  },
+  {
+    "id": "minshawy_teacher",
+    "name": "الشيخ محمد صديق المنشاوي (المصحف المعلم)",
+    "riwayah": "حفص عن عاصم من طريق الشاطبية",
+    "style": "معلم",
+    "audioIdentifier": "Minshawy_Teacher_128kbps",
+    "sourceName": "إذاعة القرآن الكريم / تلاوة تعليمية مع الترديد",
+    "bio": "قراءة تعليمية هادئة مع ترديد الأطفال لتثبيت الأحكام في الذاكرة.",
+    "sampleAyahUrl": "https://everyayah.com/data/Minshawy_Teacher_128kbps/001001.mp3"
+  },
+  {
+    "id": "abdulbasit",
+    "name": "الشيخ عبد الباسط عبد الصمد",
+    "riwayah": "حفص عن عاصم من طريق الشاطبية",
+    "style": "مرتل",
+    "audioIdentifier": "Abdul_Basit_Murattal_192kbps",
+    "sourceName": "إذاعة القرآن الكريم بمصر / EveryAyah",
+    "bio": "الصوت الذهبي، سجّل المصحف المرتل برواية حفص عن عاصم تحت إشراف نخبة من كبار علماء القراءات بالأزهر الشريف.",
+    "sampleAyahUrl": "https://everyayah.com/data/Abdul_Basit_Murattal_192kbps/001001.mp3",
+    "quranComId": 2
+  },
+  {
+    "id": "abdulbasit_mujawwad",
+    "name": "الشيخ عبد الباسط عبد الصمد (المصحف المجود)",
+    "riwayah": "حفص عن عاصم من طريق الشاطبية",
+    "style": "مجود",
+    "audioIdentifier": "Abdul_Basit_Mujawwad_128kbps",
+    "sourceName": "تسجيلات الإذاعة المصرية النادرة",
+    "bio": "أشهر التلاوات المجودة في العالم الإسلامي، قمة الإتقان في النغم وأحكام التجويد.",
+    "sampleAyahUrl": "https://everyayah.com/data/Abdul_Basit_Mujawwad_128kbps/001001.mp3",
+    "quranComId": 1
+  },
+  {
+    "id": "hudhaify",
+    "name": "الشيخ علي بن عبد الرحمن الحذيفي",
+    "riwayah": "حفص عن عاصم من طريق الشاطبية",
+    "style": "مرتل",
+    "audioIdentifier": "Hudhaify_128kbps",
+    "sourceName": "تسجيلات الحرمين الشريفين ومجمع الملك فهد",
+    "bio": "إمام وخطيب المسجد النبوي الشريف، معروف بتمهله وهدوء قراءته ووضوح مخارج الحروف، مما يجعله مثاليًا للتعليم.",
+    "sampleAyahUrl": "https://everyayah.com/data/Hudhaify_128kbps/001001.mp3"
+  },
+  {
+    "id": "alafasy",
+    "name": "الشيخ مشاري بن راشد العفاسي",
+    "riwayah": "حفص عن عاصم من طريق الشاطبية",
+    "style": "مرتل",
+    "audioIdentifier": "Alafasy_128kbps",
+    "sourceName": "تسجيلات دولة الكويت المعتمدة",
+    "bio": "قراءة ندية عذبة متقنة لأحكام التجويد برواية حفص عن عاصم، من أشهر التلاوات المعاصرة.",
+    "sampleAyahUrl": "https://everyayah.com/data/Alafasy_128kbps/001001.mp3",
+    "quranComId": 7
+  },
+  {
+    "id": "maher",
+    "name": "الشيخ ماهر المعيقلي",
+    "riwayah": "حفص عن عاصم من طريق الشاطبية",
+    "style": "مرتل",
+    "audioIdentifier": "Maher_AlMuaiqly_64kbps",
+    "sourceName": "تسجيلات المسجد الحرام بمكة المكرمة",
+    "bio": "إمام وخطيب المسجد الحرام، صوت خاشع ومؤثر وتلاوة سلسة محبوبة للملايين.",
+    "sampleAyahUrl": "https://everyayah.com/data/Maher_AlMuaiqly_64kbps/001001.mp3"
+  },
+  {
+    "id": "ghamadi",
+    "name": "الشيخ سعد الغامدي",
+    "riwayah": "حفص عن عاصم من طريق الشاطبية",
+    "style": "مرتل",
+    "audioIdentifier": "Ghamadi_40kbps",
+    "sourceName": "تسجيلات المصحف المرتل الكاملة",
+    "bio": "صوت هادئ ومؤثر يتميز بجمال الأداء والانسيابية.",
+    "sampleAyahUrl": "https://everyayah.com/data/Ghamadi_40kbps/001001.mp3"
+  },
+  {
+    "id": "shuraym",
+    "name": "الشيخ سعود الشريم",
+    "riwayah": "حفص عن عاصم من طريق الشاطبية",
+    "style": "مرتل",
+    "audioIdentifier": "Saood_ash-Shuraym_128kbps",
+    "sourceName": "تسجيلات المسجد الحرام بمكة المكرمة",
+    "bio": "إمام المسجد الحرام الأسبق، تلاوة حدر متقنة وسريعة مناسبة للمراجعة والحفظ.",
+    "sampleAyahUrl": "https://everyayah.com/data/Saood_ash-Shuraym_128kbps/001001.mp3",
+    "quranComId": 10
+  },
+  {
+    "id": "sudais",
+    "name": "الشيخ عبد الرحمن السديس",
+    "riwayah": "حفص عن عاصم من طريق الشاطبية",
+    "style": "مرتل",
+    "audioIdentifier": "Abdurrahmaan_As-Sudais_192kbps",
+    "sourceName": "تسجيلات الرئاسة العامة لشؤون المسجد الحرام والمسجد النبوي",
+    "bio": "إمام وخطيب المسجد الحرام، تلاوة شهيرة بنبرة خاشعة ومميزة.",
+    "sampleAyahUrl": "https://everyayah.com/data/Abdurrahmaan_As-Sudais_192kbps/001001.mp3",
+    "quranComId": 3
+  },
+  {
+    "id": "shatri",
+    "name": "الشيخ أبو بكر الشاطري",
+    "riwayah": "حفص عن عاصم من طريق الشاطبية",
+    "style": "مرتل",
+    "audioIdentifier": "Abu_Bakr_Ash-Shaatree_128kbps",
+    "sourceName": "تسجيلات جدة المعتمدة / مجمع الملك فهد",
+    "bio": "قارئ يمني شهير، نال إجازة تلاوة القرآن الكريم برواية حفص عن عاصم، ويتميز بنبرة هادئة ورخيمة تبعث على الخشوع والسكينة.",
+    "sampleAyahUrl": "https://everyayah.com/data/Abu_Bakr_Ash-Shaatree_128kbps/001001.mp3",
+    "quranComId": 4
+  },
+  {
+    "id": "dussary",
+    "name": "الشيخ ياسر الدوسري",
+    "riwayah": "حفص عن عاصم من طريق الشاطبية",
+    "style": "مرتل",
+    "audioIdentifier": "Yasser_Ad-Dussary_128kbps",
+    "sourceName": "تسجيلات الحرم المكي الشريف",
+    "bio": "إمام وخطيب المسجد الحرام، يتميز بنبرة صوتية مؤثرة ومقامات قرآنية بديعة.",
+    "sampleAyahUrl": "https://everyayah.com/data/Yasser_Ad-Dussary_128kbps/001001.mp3"
+  },
+  {
+    "id": "ayyoub",
+    "name": "الشيخ محمد أيوب",
+    "riwayah": "حفص عن عاصم من طريق الشاطبية",
+    "style": "مرتل",
+    "audioIdentifier": "Muhammad_Ayyoub_128kbps",
+    "sourceName": "تسجيلات المسجد النبوي الشريف ومجمع الملك فهد",
+    "bio": "إمام المسجد النبوي الشريف، أستاذ القراءات وأحد أندى وأخشع الأصوات الحجازية.",
+    "sampleAyahUrl": "https://everyayah.com/data/Muhammad_Ayyoub_128kbps/001001.mp3"
+  },
+  {
+    "id": "qatami",
+    "name": "الشيخ ناصر القطامي",
+    "riwayah": "حفص عن عاصم من طريق الشاطبية",
+    "style": "مرتل",
+    "audioIdentifier": "Nasser_Alqatami_128kbps",
+    "sourceName": "تسجيلات الرياض المعتمدة",
+    "bio": "صوت رخيم وخاشع محبوب لدى الشباب والناشئة.",
+    "sampleAyahUrl": "https://everyayah.com/data/Nasser_Alqatami_128kbps/001001.mp3"
+  },
+  {
+    "id": "sowaid",
+    "name": "الدكتور أيمن سويد (تلاوة تعليمية ومخارج)",
+    "riwayah": "حفص عن عاصم من طريق الشاطبية",
+    "style": "تعليمي",
+    "audioIdentifier": "Ayman_Sowaid_64kbps",
+    "sourceName": "سلسلة الإتقان والوقف والابتداء",
+    "bio": "أحد أبرز علماء التجويد والقراءات المعاصرين، نطق الحروف بمخارجها الدقيقة وتطبيقات أزمنة الغنن والمدود بدقة معيارية.",
+    "sampleAyahUrl": "https://everyayah.com/data/Ayman_Sowaid_64kbps/001001.mp3"
+  }
+]

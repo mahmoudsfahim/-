@@ -1,0 +1,170 @@
+package com.jood.quran
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.ContentValues
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.media.MediaScannerConnection
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import androidx.core.content.FileProvider
+import com.ryanheise.audioservice.AudioServiceActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+import java.io.File
+import java.io.FileOutputStream
+
+class MainActivity : AudioServiceActivity() {
+    companion object {
+        private const val IMAGE_CHANNEL = "com.jood.quran/image_actions"
+    }
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, IMAGE_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "copyImageToClipboard" -> {
+                        val bytes = call.argument<ByteArray>("bytes")
+                        val fileName = call.argument<String>("fileName") ?: "jood_ayah.png"
+                        if (bytes == null || bytes.isEmpty()) {
+                            result.error("INVALID_ARGS", "Empty image bytes", null)
+                            return@setMethodCallHandler
+                        }
+                        try {
+                            val uri = saveToCacheAndGetUri(bytes, fileName)
+                            val clipboard =
+                                getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            val clip = ClipData.newUri(contentResolver, "آية قرآنية", uri)
+                            clipboard.setPrimaryClip(clip)
+                            result.success(true)
+                        } catch (e: Exception) {
+                            result.error("CLIPBOARD_ERROR", e.message ?: "Failed to copy image", null)
+                        }
+                    }
+
+                    "shareImage" -> {
+                        val bytes = call.argument<ByteArray>("bytes")
+                        val fileName = call.argument<String>("fileName") ?: "jood_ayah.png"
+                        val text = call.argument<String>("text")
+                        if (bytes == null || bytes.isEmpty()) {
+                            result.error("INVALID_ARGS", "Empty image bytes", null)
+                            return@setMethodCallHandler
+                        }
+                        try {
+                            val uri = saveToCacheAndGetUri(bytes, fileName)
+                            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                type = "image/png"
+                                putExtra(Intent.EXTRA_STREAM, uri)
+                                if (!text.isNullOrBlank()) {
+                                    putExtra(Intent.EXTRA_TEXT, text)
+                                }
+                                clipData = ClipData.newRawUri("آية قرآنية", uri)
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            }
+                            val chooser = Intent.createChooser(sendIntent, "مشاركة الآية كصورة")
+                            val targets = packageManager.queryIntentActivities(
+                                chooser,
+                                PackageManager.MATCH_DEFAULT_ONLY
+                            )
+                            for (resolveInfo in targets) {
+                                grantUriPermission(
+                                    resolveInfo.activityInfo.packageName,
+                                    uri,
+                                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                                )
+                            }
+                            startActivity(chooser)
+                            result.success(true)
+                        } catch (e: Exception) {
+                            result.error("SHARE_ERROR", e.message ?: "Failed to share image", null)
+                        }
+                    }
+
+                    "saveImageToGallery" -> {
+                        val bytes = call.argument<ByteArray>("bytes")
+                        val fileName = call.argument<String>("fileName") ?: "jood_ayah.png"
+                        if (bytes == null || bytes.isEmpty()) {
+                            result.error("INVALID_ARGS", "Empty image bytes", null)
+                            return@setMethodCallHandler
+                        }
+                        try {
+                            val savedLocation = saveToPictures(bytes, fileName)
+                            result.success(savedLocation)
+                        } catch (e: Exception) {
+                            result.error("SAVE_ERROR", e.message ?: "Failed to save image", null)
+                        }
+                    }
+
+                    else -> result.notImplemented()
+                }
+            }
+    }
+
+    private fun saveToCacheAndGetUri(bytes: ByteArray, fileName: String): Uri {
+        val safeName = fileName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+        val dir = File(cacheDir, "ayah_cards")
+        if (!dir.exists()) {
+            dir.mkdirs()
+        }
+        val outFile = File(dir, safeName)
+        FileOutputStream(outFile).use { stream ->
+            stream.write(bytes)
+            stream.flush()
+        }
+        return FileProvider.getUriForFile(
+            this,
+            "$packageName.fileprovider",
+            outFile
+        )
+    }
+
+    private fun saveToPictures(bytes: ByteArray, fileName: String): String {
+        val safeName = fileName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val values = ContentValues().apply {
+                put(MediaStore.Images.Media.DISPLAY_NAME, safeName)
+                put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/Jood")
+                put(MediaStore.Images.Media.IS_PENDING, 1)
+            }
+            val uri = contentResolver.insert(
+                MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                values
+            ) ?: throw IllegalStateException("Could not create MediaStore record")
+            contentResolver.openOutputStream(uri)?.use { stream ->
+                stream.write(bytes)
+                stream.flush()
+            } ?: throw IllegalStateException("Could not open MediaStore stream")
+            values.clear()
+            values.put(MediaStore.Images.Media.IS_PENDING, 0)
+            contentResolver.update(uri, values, null, null)
+            return "${Environment.DIRECTORY_PICTURES}/Jood/$safeName"
+        }
+
+        @Suppress("DEPRECATION")
+        val picturesDir = File(
+            getExternalFilesDir(Environment.DIRECTORY_PICTURES) ?: filesDir,
+            "Jood"
+        )
+        if (!picturesDir.exists()) {
+            picturesDir.mkdirs()
+        }
+        val outFile = File(picturesDir, safeName)
+        FileOutputStream(outFile).use { stream ->
+            stream.write(bytes)
+            stream.flush()
+        }
+        MediaScannerConnection.scanFile(
+            this,
+            arrayOf(outFile.absolutePath),
+            arrayOf("image/png"),
+            null
+        )
+        return outFile.absolutePath
+    }
+}
