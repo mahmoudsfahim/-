@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/data/quran_data_provider.dart';
+import '../../../core/services/audio_player_service.dart';
 import '../../../core/services/daily_verse_service.dart';
 import '../../../core/services/user_progress_service.dart';
 import '../../../core/theme/app_colors.dart';
@@ -43,6 +44,60 @@ class HomeScreen extends ConsumerWidget {
       final screenWidth = MediaQuery.sizeOf(context).width;
       final isTwoCol = ResponsiveContainer.isTwoColumnWidth(screenWidth);
       final hPad = ResponsiveContainer.adaptiveHorizontalPadding(screenWidth);
+      final audioState = ref.watch(quranAudioProvider);
+      final savedListening = audioState.currentAyah == null ? audioState.savedProgress : null;
+
+      final Widget? resumeListeningPill = savedListening == null
+          ? null
+          : Container(
+              margin: const EdgeInsets.only(bottom: 12),
+              decoration: BoxDecoration(
+                color: isDark ? const Color(0xFF172720) : Colors.white,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: AppColors.gold.withValues(alpha: 0.45), width: 1),
+              ),
+              child: ListTile(
+                dense: true,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+                leading: const CircleAvatar(
+                  radius: 17,
+                  backgroundColor: Color(0x22C8A24A),
+                  child: Icon(Icons.headphones_rounded, color: AppColors.gold, size: 19),
+                ),
+                title: Text(
+                  'متابعة الاستماع: سورة ${savedListening.surahName}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 13,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.adaptiveHeading(isDark),
+                  ),
+                ),
+                subtitle: Text(
+                  'الاستكمال من آية ${savedListening.ayahInSurah} • صـ ${savedListening.pageNumber}',
+                  style: TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 11,
+                    color: isDark ? Colors.white70 : AppColors.textSecondary,
+                  ),
+                ),
+                trailing: IconButton(
+                  tooltip: 'إخفاء',
+                  icon: const Icon(Icons.close_rounded, size: 18),
+                  onPressed: () => ref
+                      .read(quranAudioProvider.notifier)
+                      .clearSavedListeningProgress(),
+                ),
+                onTap: () {
+                  ref.read(quranAudioProvider.notifier).resumeLastListening();
+                  context.go(
+                    '/mushaf?page=${savedListening.pageNumber}&surah=${savedListening.surahNumber}&ayah=${savedListening.ayahInSurah}',
+                  );
+                },
+              ),
+            );
 
       final summaryCard = DailySummaryCard(
         streakDays: progress.streakDays,
@@ -76,6 +131,7 @@ class HomeScreen extends ConsumerWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
+                          if (resumeListeningPill != null) resumeListeningPill,
                           summaryCard,
                           const SizedBox(height: 16),
                           const JannahLaunchCard(),
@@ -90,6 +146,7 @@ class HomeScreen extends ConsumerWidget {
                   ],
                 )
               else ...[
+                if (resumeListeningPill != null) resumeListeningPill,
                 // Sleek Reusable Summary Widget Card at top of Home Screen
                 summaryCard,
                 const SizedBox(height: 16),

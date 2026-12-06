@@ -10,7 +10,14 @@ import 'surah_download_dialog.dart';
 final mushafAudioExpandedProvider = StateProvider<bool>((ref) => false);
 
 class MushafAudioBar extends ConsumerWidget {
-  const MushafAudioBar({super.key});
+  final bool isFullscreen;
+  final VoidCallback? onToggleFullscreen;
+
+  const MushafAudioBar({
+    super.key,
+    this.isFullscreen = false,
+    this.onToggleFullscreen,
+  });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -33,20 +40,22 @@ class MushafAudioBar extends ConsumerWidget {
         child: AnimatedContainer(
       duration: const Duration(milliseconds: 250),
       curve: Curves.easeInOut,
-      margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+      margin: const EdgeInsets.fromLTRB(12, 0, 12, 6),
       padding: EdgeInsets.symmetric(
         horizontal: 12,
-        vertical: isExpanded ? 10 : 6,
+        vertical: isExpanded ? 8 : 4,
       ),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1B2B24) : Colors.white,
+        color: isDark
+            ? const Color(0xFF1B2B24).withValues(alpha: 0.94)
+            : Colors.white.withValues(alpha: 0.95),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.gold.withValues(alpha: 0.6), width: 1.5),
+        border: Border.all(color: AppColors.gold.withValues(alpha: 0.5), width: 1.1),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.16),
-            blurRadius: 14,
-            offset: const Offset(0, 4),
+            color: Colors.black.withValues(alpha: 0.12),
+            blurRadius: 12,
+            offset: const Offset(0, 3),
           ),
         ],
       ),
@@ -166,7 +175,23 @@ class MushafAudioBar extends ConsumerWidget {
                 },
               ),
 
-        const SizedBox(width: 4),
+        const SizedBox(width: 2),
+
+        // Focus / Fullscreen reading toggle while listening
+        if (onToggleFullscreen != null) ...[
+          IconButton(
+            icon: Icon(
+              isFullscreen ? Icons.fullscreen_exit : Icons.fullscreen,
+              size: 20,
+              color: isFullscreen ? AppColors.gold : (isDark ? Colors.white70 : Colors.black54),
+            ),
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+            tooltip: isFullscreen ? 'إظهار القوائم' : 'وضع الاستماع الهادئ (إخفاء القوائم)',
+            onPressed: onToggleFullscreen,
+          ),
+          const SizedBox(width: 2),
+        ],
 
         // Expand Button (arrow up)
         IconButton(
