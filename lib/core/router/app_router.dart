@@ -9,10 +9,10 @@ import '../../features/progress/presentation/progress_screen.dart';
 import '../../features/jannah/presentation/jannah_screen.dart';
 import '../../features/settings/presentation/settings_screen.dart';
 
-final GlobalKey<NavigatorState> _rootNavigatorKey = GlobalKey<NavigatorState>();
+final GlobalKey<NavigatorState> rootNavigatorKey = GlobalKey<NavigatorState>();
 
 final appRouter = GoRouter(
-  navigatorKey: _rootNavigatorKey,
+  navigatorKey: rootNavigatorKey,
   initialLocation: '/home',
   routes: [
     StatefulShellRoute.indexedStack(
@@ -113,14 +113,14 @@ final appRouter = GoRouter(
     // Sub-screens
     GoRoute(
       path: '/settings',
-      parentNavigatorKey: _rootNavigatorKey,
+      parentNavigatorKey: rootNavigatorKey,
       pageBuilder: (context, state) => const MaterialPage(
         child: SettingsScreen(),
       ),
     ),
     GoRoute(
       path: '/jannah',
-      parentNavigatorKey: _rootNavigatorKey,
+      parentNavigatorKey: rootNavigatorKey,
       pageBuilder: (context, state) => const MaterialPage(
         child: JannahScreen(),
       ),

@@ -49,6 +49,8 @@ dependencies:
   home_widget: ^0.10.0
   youtube_player_flutter: ^10.0.1
   url_launcher: ^6.3.2
+  package_info_plus: ^9.0.1
+  open_filex: ^5.0.0
 
 dev_dependencies:
   flutter_test:

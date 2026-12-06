@@ -30,6 +30,7 @@
 -keep class com.devac.whisper_flutter_new.** { *; }
 -keep class com.csdcorp.speech_to_text.** { *; }
 -keep class dev.fluttercommunity.plus.share.** { *; }
+-keep class com.crazecoder.openfile.** { *; }
 -keep class androidx.core.content.FileProvider { *; }
 -keepclassmembers class * extends androidx.core.content.FileProvider { *; }
 -keep class com.superlist.super_native_extensions.** { *; }

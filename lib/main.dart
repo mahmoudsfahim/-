@@ -1,12 +1,15 @@
+import 'dart:async';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:just_audio_background/just_audio_background.dart';
 import 'core/router/app_router.dart';
+import 'core/services/app_update_service.dart';
 import 'core/services/daily_verse_service.dart';
 import 'core/services/notification_service.dart';
 import 'core/theme/app_theme.dart';
+import 'core/widgets/app_update_dialog.dart';
 import 'features/settings/presentation/settings_screen.dart';
 
 void main() async {
@@ -36,16 +39,51 @@ void main() async {
   } catch (_) {}
   runApp(
     const ProviderScope(
-      child: JoodQuranApp(),
+      child: JoodQuranApp(enableUpdateCheck: true),
     ),
   );
 }
 
-class JoodQuranApp extends ConsumerWidget {
-  const JoodQuranApp({super.key});
+class JoodQuranApp extends ConsumerStatefulWidget {
+  final bool enableUpdateCheck;
+
+  const JoodQuranApp({
+    super.key,
+    this.enableUpdateCheck = false,
+  });
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<JoodQuranApp> createState() => _JoodQuranAppState();
+}
+
+class _JoodQuranAppState extends ConsumerState<JoodQuranApp> {
+  bool _startupUpdateChecked = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.enableUpdateCheck) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _runStartupUpdateCheck();
+      });
+    }
+  }
+
+  Future<void> _runStartupUpdateCheck() async {
+    if (_startupUpdateChecked || !mounted) return;
+    _startupUpdateChecked = true;
+    await Future<void>.delayed(const Duration(milliseconds: 900));
+    if (!mounted) return;
+    final service = ref.read(appUpdateServiceProvider);
+    await AppUpdateDialog.checkAndPrompt(
+      contextResolver: () => rootNavigatorKey.currentContext,
+      service: service,
+      userInitiated: false,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final themeMode = ref.watch(themeModeProvider);
 
     return MaterialApp.router(

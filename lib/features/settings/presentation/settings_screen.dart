@@ -3,11 +3,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/data/quran_data_provider.dart';
 import '../../../core/services/admin_auth_service.dart';
+import '../../../core/services/app_update_service.dart';
 import '../../../core/services/audio_download_service.dart';
 import '../../../core/services/audio_player_service.dart';
 import '../../../core/services/notification_service.dart';
 import '../../../core/services/user_progress_service.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/app_update_dialog.dart';
 import '../../../core/widgets/brand_logo.dart';
 import '../../../core/widgets/responsive_container.dart';
 import '../../practice/domain/models/evaluation_models.dart';
@@ -218,6 +220,36 @@ class SettingsScreen extends ConsumerStatefulWidget {
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   int _versionTapCount = 0;
   DateTime? _lastVersionTap;
+  bool _isCheckingUpdates = false;
+  late final Future<String> _installedVersionFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _installedVersionFuture =
+        ref.read(appUpdateServiceProvider).getInstalledVersion();
+  }
+
+  Future<void> _handleCheckForUpdates() async {
+    if (_isCheckingUpdates) return;
+    setState(() => _isCheckingUpdates = true);
+    try {
+      await AppUpdateDialog.checkAndPrompt(
+        contextResolver: () => mounted ? context : null,
+        service: ref.read(appUpdateServiceProvider),
+        userInitiated: true,
+        onCheckFinished: () {
+          if (mounted && _isCheckingUpdates) {
+            setState(() => _isCheckingUpdates = false);
+          }
+        },
+      );
+    } finally {
+      if (mounted && _isCheckingUpdates) {
+        setState(() => _isCheckingUpdates = false);
+      }
+    }
+  }
 
   void _handleVersionTap() {
     final now = DateTime.now();
@@ -688,17 +720,49 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ),
                 const Divider(height: 1),
                 ListTile(
+                  leading: Icon(
+                    Icons.system_update_outlined,
+                    color: AppColors.adaptiveHeading(isDark),
+                  ),
+                  title: const Text(
+                    'التحقق من التحديثات',
+                    style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold),
+                  ),
+                  subtitle: const Text(
+                    'البحث عن أحدث إصدار وتثبيته مباشرة من داخل التطبيق',
+                    style: TextStyle(fontFamily: 'Cairo', fontSize: 12),
+                  ),
+                  trailing: _isCheckingUpdates
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.2,
+                            color: AppColors.accentGold,
+                          ),
+                        )
+                      : const Icon(Icons.arrow_forward_ios, size: 14),
+                  onTap: _isCheckingUpdates ? null : _handleCheckForUpdates,
+                ),
+                const Divider(height: 1),
+                ListTile(
                   leading: const Icon(Icons.info_outline),
                   title: const Text('عن تطبيق «جَوِّدْ»', style: TextStyle(fontFamily: 'Cairo')),
                   subtitle: const Text('تطبيق عربي إسلامي أصلي 100% بدون إعلانات', style: TextStyle(fontFamily: 'Cairo', fontSize: 12)),
-                  trailing: Text(
-                    'v1.1.0 (Native)',
-                    style: TextStyle(
-                      fontFamily: 'Cairo',
-                      color: AppColors.adaptiveSecondaryText(isDark),
-                      fontWeight: FontWeight.bold,
-                      fontSize: 12,
-                    ),
+                  trailing: FutureBuilder<String>(
+                    future: _installedVersionFuture,
+                    builder: (context, snapshot) {
+                      final ver = snapshot.data ?? '1.0.0';
+                      return Text(
+                        'v$ver (Native)',
+                        style: TextStyle(
+                          fontFamily: 'Cairo',
+                          color: AppColors.adaptiveSecondaryText(isDark),
+                          fontWeight: FontWeight.bold,
+                          fontSize: 12,
+                        ),
+                      );
+                    },
                   ),
                   onTap: _handleVersionTap,
                 ),
