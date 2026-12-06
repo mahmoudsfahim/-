@@ -61,7 +61,7 @@ jobs:
       - name: Build release APK
         run: |
           TAG_VERSION="${GITHUB_REF_NAME#v}"
-          flutter build apk --release --build-name="$TAG_VERSION" --build-number="${GITHUB_RUN_NUMBER}"
+          flutter build apk --release --android-skip-build-dependency-validation --build-name="$TAG_VERSION" --build-number="${GITHUB_RUN_NUMBER}"
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
