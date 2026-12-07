@@ -55,13 +55,17 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Build release APK
+      - name: Build release APKs (Universal + Split 32-bit/64-bit)
         run: |
           TAG_VERSION="${GITHUB_REF_NAME#v}"
           flutter build apk --release --android-skip-build-dependency-validation --build-name="$TAG_VERSION" --build-number="${GITHUB_RUN_NUMBER}"
+          flutter build apk --release --split-per-abi --android-skip-build-dependency-validation --build-name="$TAG_VERSION" --build-number="${GITHUB_RUN_NUMBER}"
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: build/app/outputs/flutter-apk/app-release.apk
+          files: |
+            build/app/outputs/flutter-apk/app-release.apk
+            build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk
+            build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
           generate_release_notes: true
