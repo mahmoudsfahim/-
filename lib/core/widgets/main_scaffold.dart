@@ -203,7 +203,7 @@ class JoodNavigationBar extends StatelessWidget {
           : Theme.of(context).scaffoldBackgroundColor,
       child: SafeArea(
         top: false,
-        minimum: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+        minimum: const EdgeInsets.fromLTRB(12, 0, 12, 8),
         child: Center(
           heightFactor: 1.0,
           child: ConstrainedBox(
@@ -232,9 +232,13 @@ class JoodNavigationBar extends StatelessWidget {
               ),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(21),
-                child: NavigationBarTheme(
-                  data: NavigationBarThemeData(
-                    height: 66,
+                child: MediaQuery.removePadding(
+                  context: context,
+                  removeTop: true,
+                  removeBottom: true,
+                  child: NavigationBarTheme(
+                    data: NavigationBarThemeData(
+                      height: 62,
                     backgroundColor: barSurface,
                     surfaceTintColor: Colors.transparent,
                     elevation: 0,
@@ -291,6 +295,7 @@ class JoodNavigationBar extends StatelessWidget {
                       ),
                     ],
                   ),
+                ),
                 ),
               ),
             ),

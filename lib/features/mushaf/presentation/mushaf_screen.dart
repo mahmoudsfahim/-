@@ -74,6 +74,7 @@ class _MushafScreenState extends ConsumerState<MushafScreen> {
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      _applySystemUiMode(ref.read(mushafFullscreenProvider));
       ref.read(userProgressProvider.notifier).recordPageRead(_currentPage);
       if (widget.initialSearch) {
         _openSearchDialog();
@@ -104,9 +105,29 @@ class _MushafScreenState extends ConsumerState<MushafScreen> {
     });
   }
 
+  SystemUiOverlayStyle _computeOverlayStyle({
+    required bool isDarkPaper,
+    required bool isBarsVisible,
+  }) {
+    // When the emerald top bar is visible, status bar icons must be white.
+    // In full-screen reading mode, match the paper theme (dark icons on light paper, light on dark paper).
+    final useLightIcons = isBarsVisible || isDarkPaper;
+    return SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness: useLightIcons ? Brightness.light : Brightness.dark,
+      statusBarBrightness: useLightIcons ? Brightness.dark : Brightness.light,
+      systemNavigationBarColor: Colors.transparent,
+      systemNavigationBarDividerColor: Colors.transparent,
+      systemNavigationBarIconBrightness: isDarkPaper ? Brightness.light : Brightness.dark,
+      systemNavigationBarContrastEnforced: false,
+    );
+  }
+
   void _applySystemUiMode(bool immersive) {
-    SystemChrome.setEnabledSystemUIMode(
-      immersive ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge,
+    final palette = MushafPaperPalette.of(ref.read(mushafPaperThemeProvider));
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    SystemChrome.setSystemUIOverlayStyle(
+      _computeOverlayStyle(isDarkPaper: palette.isDark, isBarsVisible: !immersive),
     );
   }
 
@@ -237,23 +258,18 @@ class _MushafScreenState extends ConsumerState<MushafScreen> {
       }
     });
 
-    final overlayStyle = isDark
-        ? SystemUiOverlayStyle.light.copyWith(
-            statusBarColor: Colors.transparent,
-            statusBarIconBrightness: Brightness.light,
-            statusBarBrightness: Brightness.dark,
-          )
-        : SystemUiOverlayStyle.dark.copyWith(
-            statusBarColor: Colors.transparent,
-            statusBarIconBrightness: Brightness.dark,
-            statusBarBrightness: Brightness.light,
-          );
+    final isBarsVisible = !isFullscreen;
+    final overlayStyle = _computeOverlayStyle(
+      isDarkPaper: isDark,
+      isBarsVisible: isBarsVisible,
+    );
 
     ref.listen<bool>(mushafFullscreenProvider, (prev, next) {
       _applySystemUiMode(next);
     });
-
-    final isBarsVisible = !isFullscreen;
+    ref.listen<MushafPaperTheme>(mushafPaperThemeProvider, (prev, next) {
+      _applySystemUiMode(ref.read(mushafFullscreenProvider));
+    });
     final showMiniAudioPill = !isBarsVisible && audioState.currentAyah != null;
     final pageBg = palette.background;
     final topSafe = math.max(_lockedTopPadding, 6.0);
@@ -376,7 +392,7 @@ class _MushafScreenState extends ConsumerState<MushafScreen> {
             Positioned(
               left: 0,
               right: 0,
-              bottom: bottomSafe + 82,
+              bottom: bottomSafe + 76,
               child: IgnorePointer(
                 ignoring: !isBarsVisible,
                 child: AnimatedSlide(
@@ -404,7 +420,7 @@ class _MushafScreenState extends ConsumerState<MushafScreen> {
             Positioned(
               left: 0,
               right: 0,
-              bottom: isBarsVisible ? bottomSafe + 82 : bottomSafe + 6,
+              bottom: isBarsVisible ? bottomSafe + 76 : bottomSafe + 6,
               child: IgnorePointer(
                 ignoring: _selectedAyah == null,
                 child: AnimatedSlide(
@@ -475,7 +491,7 @@ class _MushafScreenState extends ConsumerState<MushafScreen> {
         : AppColors.deepEmerald.withValues(alpha: 0.97);
 
     return Container(
-      padding: EdgeInsets.fromLTRB(8, topSafePadding + 4, 8, 6),
+      padding: EdgeInsets.fromLTRB(12, topSafePadding + 4, 12, 8),
       decoration: BoxDecoration(
         color: barBg,
         borderRadius: const BorderRadius.vertical(bottom: Radius.circular(18)),
@@ -485,59 +501,36 @@ class _MushafScreenState extends ConsumerState<MushafScreen> {
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: isDark ? 0.45 : 0.20),
-            blurRadius: 18,
-            offset: const Offset(0, 6),
+            blurRadius: 16,
+            offset: const Offset(0, 5),
           ),
         ],
       ),
       child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          const BrandEmblemButton(size: 28),
-          const SizedBox(width: 8),
-          Expanded(
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: AlignmentDirectional.centerStart,
-              child: Text(
-                'المصحف • صـ $_currentPage',
-                style: const TextStyle(
-                  fontFamily: 'Cairo',
-                  fontWeight: FontWeight.bold,
-                  fontSize: 15.5,
-                  color: Colors.white,
-                ),
-              ),
-            ),
-          ),
+          const BrandEmblemButton(size: 30),
           IconButton(
             tooltip: 'مظهر ورق المصحف (4 ثيمات)',
-            constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-            padding: const EdgeInsets.symmetric(horizontal: 4),
+            constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+            padding: EdgeInsets.zero,
             color: AppColors.goldLight,
-            icon: const Icon(Icons.auto_stories_outlined, size: 20),
+            icon: const Icon(Icons.auto_stories_outlined, size: 22),
             onPressed: () {
               _cancelAutoHide();
               showMushafPaperThemeSheet(context);
             },
           ),
           IconButton(
-            tooltip: 'وضع القراءة الكامل',
-            constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            color: Colors.white,
-            icon: const Icon(Icons.fullscreen_rounded, size: 22),
-            onPressed: () => _setBarsVisible(false),
-          ),
-          IconButton(
             tooltip: tajweedColorsEnabled
                 ? 'ألوان التجويد مفعلة (اضغط للإعداد/الدليل)'
                 : 'تفعيل ألوان التجويد',
-            constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-            padding: const EdgeInsets.symmetric(horizontal: 4),
+            constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+            padding: EdgeInsets.zero,
             color: tajweedColorsEnabled ? AppColors.goldLight : Colors.white,
             icon: Icon(
               tajweedColorsEnabled ? Icons.palette : Icons.palette_outlined,
-              size: 20,
+              size: 21,
             ),
             onPressed: () {
               _cancelAutoHide();
@@ -546,8 +539,8 @@ class _MushafScreenState extends ConsumerState<MushafScreen> {
           ),
           IconButton(
             tooltip: 'وضع إخفاء الحفظ',
-            constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-            padding: const EdgeInsets.symmetric(horizontal: 4),
+            constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+            padding: EdgeInsets.zero,
             color: _maskingMode != MaskingMode.normal ? AppColors.goldLight : Colors.white,
             icon: Icon(
               _maskingMode == MaskingMode.normal
@@ -555,7 +548,7 @@ class _MushafScreenState extends ConsumerState<MushafScreen> {
                   : (_maskingMode == MaskingMode.firstWord
                       ? Icons.format_quote
                       : Icons.visibility_off_outlined),
-              size: 20,
+              size: 21,
             ),
             onPressed: () {
               _cancelAutoHide();
@@ -564,10 +557,10 @@ class _MushafScreenState extends ConsumerState<MushafScreen> {
           ),
           IconButton(
             tooltip: 'البحث في المصحف',
-            constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-            padding: const EdgeInsets.symmetric(horizontal: 4),
+            constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+            padding: EdgeInsets.zero,
             color: Colors.white,
-            icon: const Icon(Icons.search_rounded, size: 21),
+            icon: const Icon(Icons.search_rounded, size: 22),
             onPressed: () {
               _cancelAutoHide();
               _openSearchDialog();
@@ -575,14 +568,22 @@ class _MushafScreenState extends ConsumerState<MushafScreen> {
           ),
           IconButton(
             tooltip: 'فهرس السور والأجزاء والصفحات',
-            constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-            padding: const EdgeInsets.symmetric(horizontal: 4),
+            constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+            padding: EdgeInsets.zero,
             color: Colors.white,
-            icon: const Icon(Icons.format_list_bulleted_rounded, size: 21),
+            icon: const Icon(Icons.format_list_bulleted_rounded, size: 22),
             onPressed: () {
               _cancelAutoHide();
               _showMushafIndexSheet(context, quranData);
             },
+          ),
+          IconButton(
+            tooltip: 'إخفاء الأشرطة (قراءة كاملة)',
+            constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+            padding: EdgeInsets.zero,
+            color: Colors.white,
+            icon: const Icon(Icons.fullscreen_rounded, size: 23),
+            onPressed: () => _setBarsVisible(false),
           ),
         ],
       ),
