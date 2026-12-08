@@ -823,7 +823,7 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
         final useScrollFallback = pageLines.isEmpty || widget.fontSize >= 28.0;
 
         final screenWidth = MediaQuery.sizeOf(context).width;
-        final paperOuterHorizontal = screenWidth >= 600 ? 18.0 : 8.0;
+        final paperOuterHorizontal = screenWidth >= 600 ? 18.0 : 4.0;
         final hasActiveAudio = widget.audioState.currentAyah != null;
 
         return Container(
@@ -867,7 +867,7 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
                             width: 0.9,
                           ),
                         ),
-                        padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+                        padding: EdgeInsets.fromLTRB(screenWidth >= 600 ? 12 : 7, 5, screenWidth >= 600 ? 12 : 7, 5),
                         child: useScrollFallback
                             ? LayoutBuilder(
                                 builder: (context, constraints) => SingleChildScrollView(
@@ -889,7 +889,7 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
                                 builder: (context, constraints) => _buildMadinah15LinePage(
                                   pageData: pageData,
                                   pageLines: pageLines,
-                                  maxWidth: (constraints.maxWidth - 2).clamp(120.0, double.infinity),
+                                  maxWidth: constraints.maxWidth.clamp(120.0, double.infinity),
                                   maxHeight: constraints.maxHeight,
                                   isDark: widget.isDark,
                                   audioState: widget.audioState,
@@ -1005,7 +1005,51 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
     final slotHeight = (maxHeight * 10 / (totalFlex > 0 ? totalFlex : 150)).clamp(18.0, 72.0);
     // Slight subtle scaling allowance from Settings font size while staying inside 15-line frame
     final sizeFactor = (widget.fontSize / 20.5).clamp(0.88, 1.08);
-    final baseFontSize = (slotHeight * 0.56 * sizeFactor).clamp(13.0, 26.0);
+    final rawBaseFontSize = (slotHeight * 0.56 * sizeFactor).clamp(13.0, 26.0);
+
+    // Uniform page-wide font scale: measure the natural width of every text line at the
+    // raw size, then shrink ALL lines by the same factor. This prevents individual long
+    // lines from being squeezed by their own FittedBox (tiny text next to large text).
+    final textScaler = MediaQuery.textScalerOf(context);
+    double measureText(String text, TextStyle style) {
+      final tp = TextPainter(
+        text: TextSpan(text: text, style: style),
+        textDirection: TextDirection.rtl,
+        textScaler: textScaler,
+        maxLines: 1,
+      )..layout();
+      final w = tp.width;
+      tp.dispose();
+      return w;
+    }
+
+    final wordMeasureStyle = TextStyle(fontFamily: 'UthmanicHafs', fontSize: rawBaseFontSize, height: 1.05);
+    final markerMeasureStyle = TextStyle(
+      fontFamily: 'Amiri',
+      fontSize: (rawBaseFontSize * 0.58).clamp(10.0, 15.0),
+      fontWeight: FontWeight.bold,
+      height: 1.1,
+    );
+    final markerExtra = 2 * (rawBaseFontSize * 0.26).clamp(4.0, 7.0) + 2;
+    double widestLine = 0;
+    for (final ln in activeLines) {
+      if (surahBannerAt.containsKey(ln) ||
+          basmalahAt.contains(ln) ||
+          combinedSurahBasmalahAt.containsKey(ln)) {
+        continue;
+      }
+      final lineTokens = pageLines[ln];
+      if (lineTokens == null || lineTokens.isEmpty) continue;
+      double w = (lineTokens.length - 1) * rawBaseFontSize * 0.28;
+      for (final t in lineTokens) {
+        w += t.isEndMarker
+            ? measureText(t.text, markerMeasureStyle) + markerExtra
+            : measureText(t.text, wordMeasureStyle);
+      }
+      if (w > widestLine) widestLine = w;
+    }
+    final pageScale = widestLine > maxWidth ? (maxWidth * 0.98 / widestLine) : 1.0;
+    final baseFontSize = rawBaseFontSize * pageScale;
     final defaultColor = isDark ? AppColors.textLight : const Color(0xFF1B160F);
 
     Widget buildSlot(int ln) {
