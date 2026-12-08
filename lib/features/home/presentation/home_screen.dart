@@ -111,7 +111,7 @@ class HomeScreen extends ConsumerWidget {
           '/practice?surah=${dailyVerse.surahNumber}&ayah=${dailyVerse.ayahNumber}',
         ),
       );
-      final dailyVerseCard = _buildDailyVerseCard(context, dailyVerse, isDark);
+      final dailyVerseCard = _buildDailyVerseCard(context, ref, dailyVerse, progress, isDark);
 
       bodyContent = RefreshIndicator(
         onRefresh: () async {
@@ -326,7 +326,17 @@ class HomeScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildDailyVerseCard(BuildContext context, DailyVerse verse, bool isDark) {
+  Widget _buildDailyVerseCard(
+    BuildContext context,
+    WidgetRef ref,
+    DailyVerse verse,
+    UserProgressState progress,
+    bool isDark,
+  ) {
+    final isBookmarked = progress.bookmarks.any(
+      (b) => b.surahNumber == verse.surahNumber && b.ayahNumber == verse.ayahNumber,
+    );
+
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
@@ -359,7 +369,46 @@ class HomeScreen extends ConsumerWidget {
                   ),
                 ),
               ),
-              const Icon(Icons.bookmark_outline, size: 20, color: AppColors.gold),
+              IconButton(
+                tooltip: isBookmarked
+                    ? 'إزالة من الإشارات المرجعية'
+                    : 'حفظ في الإشارات المرجعية',
+                constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+                padding: const EdgeInsets.all(6),
+                icon: Icon(
+                  isBookmarked
+                      ? Icons.bookmark_rounded
+                      : Icons.bookmark_outline_rounded,
+                  size: 22,
+                  color: AppColors.gold,
+                ),
+                onPressed: () async {
+                  HapticFeedback.lightImpact();
+                  final wasBookmarked = isBookmarked;
+                  await ref.read(userProgressProvider.notifier).toggleBookmark(
+                        surahNumber: verse.surahNumber,
+                        surahName: verse.surahName,
+                        ayahNumber: verse.ayahNumber,
+                        pageNumber: verse.pageNumber,
+                        ayahText: verse.text,
+                        label: 'آية اليوم',
+                      );
+                  if (!context.mounted) return;
+                  ScaffoldMessenger.of(context)
+                    ..hideCurrentSnackBar()
+                    ..showSnackBar(
+                      SnackBar(
+                        duration: const Duration(seconds: 2),
+                        content: Text(
+                          wasBookmarked
+                              ? 'تمت الإزالة من الإشارات المرجعية'
+                              : 'تم حفظ الآية في الإشارات المرجعية',
+                          style: const TextStyle(fontFamily: 'Cairo'),
+                        ),
+                      ),
+                    );
+                },
+              ),
             ],
           ),
           const SizedBox(height: 14),
@@ -375,12 +424,49 @@ class HomeScreen extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: 10),
-          Text(
-            'سورة ${verse.surahName} • آية ${verse.ayahNumber}',
-            style: TextStyle(
-              fontFamily: 'Cairo',
-              fontSize: 12,
-              color: AppColors.adaptiveSecondaryText(isDark),
+          Material(
+            color: Colors.transparent,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: () {
+                HapticFeedback.selectionClick();
+                context.go(
+                  '/mushaf?page=${verse.pageNumber}&surah=${verse.surahNumber}&ayah=${verse.ayahNumber}',
+                );
+              },
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                decoration: BoxDecoration(
+                  color: AppColors.gold.withValues(alpha: isDark ? 0.12 : 0.10),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: AppColors.gold.withValues(alpha: 0.35),
+                    width: 0.8,
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.menu_book_rounded, size: 14, color: AppColors.gold),
+                    const SizedBox(width: 6),
+                    Text(
+                      'سورة ${verse.surahName} • آية ${verse.ayahNumber}',
+                      style: TextStyle(
+                        fontFamily: 'Cairo',
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.adaptivePrimaryText(isDark),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    Icon(
+                      Icons.arrow_back_ios_new_rounded,
+                      size: 11,
+                      color: AppColors.adaptiveSecondaryText(isDark),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
           const SizedBox(height: 12),
