@@ -975,7 +975,54 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
     final slotHeight = (maxHeight * 10 / (totalFlex > 0 ? totalFlex : 150)).clamp(18.0, 72.0);
     // Slight subtle scaling allowance from Settings font size while staying inside 15-line frame
     final sizeFactor = (widget.fontSize / 20.5).clamp(0.88, 1.08);
-    final baseFontSize = (slotHeight * 0.56 * sizeFactor).clamp(13.0, 26.0);
+    final rawBaseFontSize = (slotHeight * 0.56 * sizeFactor).clamp(13.0, 26.0);
+
+    // Measure every text line at rawBaseFontSize and apply a single uniform scale
+    // across all 15 lines of the page so no single line shrinks inconsistently.
+    final textScaler = MediaQuery.textScalerOf(context);
+    double measureWidth(String text, TextStyle style) {
+      final tp = TextPainter(
+        text: TextSpan(text: text, style: style),
+        textDirection: TextDirection.rtl,
+        textScaler: textScaler,
+        maxLines: 1,
+      )..layout();
+      final w = tp.width;
+      tp.dispose();
+      return w;
+    }
+
+    final wordMeasureStyle = TextStyle(
+      fontFamily: 'UthmanicHafs',
+      fontSize: rawBaseFontSize,
+      height: 1.05,
+    );
+    final markerMeasureStyle = TextStyle(
+      fontFamily: 'Amiri',
+      fontSize: (rawBaseFontSize * 0.58).clamp(10.0, 15.0),
+      fontWeight: FontWeight.bold,
+      height: 1.1,
+    );
+    final markerExtra = 2 * (rawBaseFontSize * 0.26).clamp(4.0, 7.0) + 2;
+    double widestLine = 0;
+    for (final ln in activeLines) {
+      if (surahBannerAt.containsKey(ln) ||
+          basmalahAt.contains(ln) ||
+          combinedSurahBasmalahAt.containsKey(ln)) {
+        continue;
+      }
+      final lineTokens = pageLines[ln];
+      if (lineTokens == null || lineTokens.isEmpty) continue;
+      double w = (lineTokens.length - 1) * rawBaseFontSize * 0.26;
+      for (final t in lineTokens) {
+        w += t.isEndMarker
+            ? measureWidth(t.text, markerMeasureStyle) + markerExtra
+            : measureWidth(t.text, wordMeasureStyle);
+      }
+      if (w > widestLine) widestLine = w;
+    }
+    final pageScale = widestLine > maxWidth ? (maxWidth * 0.985 / widestLine) : 1.0;
+    final baseFontSize = rawBaseFontSize * pageScale;
     final defaultColor = isDark ? AppColors.textLight : const Color(0xFF1B160F);
 
     Widget buildSlot(int ln) {

@@ -223,9 +223,71 @@ class TajweedParser {
     return parse(input).map((e) => e.text).join();
   }
 
+  /// Replace U+06DF (which has a 1442-unit decorative circle glyph in KFGQPC HAFS v0.18)
+  /// with U+06E0 (zero-width combining Uthmani small high zero) so no black dotted circle appears.
+  static String sanitizeUthmaniGlyphs(String input) {
+    if (!input.contains('\u06DF')) return input;
+    return input.replaceAll('\u06DF', '\u06E0');
+  }
+
+  static bool _isArabicCombiningMark(int cp) {
+    return (cp >= 0x0610 && cp <= 0x061A) ||
+        (cp >= 0x064B && cp <= 0x065F) ||
+        cp == 0x0670 ||
+        (cp >= 0x06D6 && cp <= 0x06DC) ||
+        (cp >= 0x06DF && cp <= 0x06E4) ||
+        (cp == 0x06E7 || cp == 0x06E8) ||
+        (cp >= 0x06EA && cp <= 0x06ED);
+  }
+
+  /// Ensures no TajweedSegment starts with a combining mark detached from its base letter
+  /// in the previous segment, preventing broken shaping / dotted circles (◌) across TextSpans.
+  static List<TajweedSegment> _reattachLeadingCombiningMarks(
+    List<TajweedSegment> input,
+  ) {
+    if (input.length < 2) return input;
+    final result = <TajweedSegment>[input.first];
+    for (int i = 1; i < input.length; i++) {
+      final seg = input[i];
+      if (seg.text.isEmpty) continue;
+
+      int splitIdx = 0;
+      while (splitIdx < seg.text.length &&
+          _isArabicCombiningMark(seg.text.codeUnitAt(splitIdx))) {
+        splitIdx++;
+      }
+
+      if (splitIdx > 0 && result.isNotEmpty) {
+        final prev = result.last;
+        final prevTrimmed = prev.text;
+        if (prevTrimmed.isNotEmpty &&
+            prevTrimmed.codeUnitAt(prevTrimmed.length - 1) != 0x20) {
+          final leadingMarks = seg.text.substring(0, splitIdx);
+          result[result.length - 1] = TajweedSegment(
+            text: prev.text + leadingMarks,
+            ruleCode: prev.ruleCode,
+            rule: prev.rule,
+          );
+          final rest = seg.text.substring(splitIdx);
+          if (rest.isNotEmpty) {
+            result.add(TajweedSegment(
+              text: rest,
+              ruleCode: seg.ruleCode,
+              rule: seg.rule,
+            ));
+          }
+          continue;
+        }
+      }
+      result.add(seg);
+    }
+    return result;
+  }
+
   /// Stack-based parser supporting all 17 codes AND nested tags like [o[ُوٓ[s[اْ]‌ۚ]
   static List<TajweedSegment> parse(String raw) {
     if (raw.isEmpty) return const [];
+    raw = sanitizeUthmaniGlyphs(raw);
 
     final segments = <TajweedSegment>[];
     final List<String> codeStack = [];
@@ -272,7 +334,7 @@ class TajweedParser {
     }
 
     flushBuffer();
-    return segments;
+    return _reattachLeadingCombiningMarks(segments);
   }
 
   static int _matchOpenTagEnd(String s, int start) {
@@ -316,7 +378,7 @@ class TajweedParser {
     required TextStyle baseStyle,
   }) {
     if (!enableColors || tajweedText == null || tajweedText.isEmpty) {
-      return [TextSpan(text: fallbackPlainText, style: baseStyle)];
+      return [TextSpan(text: sanitizeUthmaniGlyphs(fallbackPlainText), style: baseStyle)];
     }
 
     final segments = parse(tajweedText);

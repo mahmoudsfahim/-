@@ -33,6 +33,7 @@ void main() async {
   } catch (_) {}
   try {
     await NotificationService.initialize();
+    await NotificationService.syncRajabNotificationIfEnabled();
   } catch (_) {}
   try {
     await DailyVerseService.syncHomeWidget();

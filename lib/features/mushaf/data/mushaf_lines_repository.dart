@@ -53,11 +53,25 @@ class MushafLinesRepository {
               MushafLineToken(
                 ayahKey: item[0].toString(),
                 wordIndex: (item[1] as num).toInt(),
-                text: item[2].toString(),
+                text: TajweedParser.sanitizeUthmaniGlyphs(item[2].toString()),
               ),
             );
           }
         }
+        // Enforce strict ascending order: surah -> ayah -> wordIndex (end marker last)
+        tokens.sort((a, b) {
+          final aParts = a.ayahKey.split(':');
+          final bParts = b.ayahKey.split(':');
+          final aSurah = int.tryParse(aParts.first) ?? 0;
+          final bSurah = int.tryParse(bParts.first) ?? 0;
+          if (aSurah != bSurah) return aSurah.compareTo(bSurah);
+          final aAyah = aParts.length > 1 ? (int.tryParse(aParts[1]) ?? 0) : 0;
+          final bAyah = bParts.length > 1 ? (int.tryParse(bParts[1]) ?? 0) : 0;
+          if (aAyah != bAyah) return aAyah.compareTo(bAyah);
+          final aIdx = a.isEndMarker ? 999999 : a.wordIndex;
+          final bIdx = b.isEndMarker ? 999999 : b.wordIndex;
+          return aIdx.compareTo(bIdx);
+        });
         pageLines[lineNum] = tokens;
       });
       pages[pageNum] = pageLines;
@@ -98,7 +112,7 @@ class TajweedWordMapper {
       for (int i = 0; i < parts.length; i++) {
         final part = parts[i];
         if (part.isNotEmpty) {
-          current.add(TajweedSegment(text: part, rule: seg.rule));
+          current.add(TajweedSegment(text: part, ruleCode: seg.ruleCode, rule: seg.rule));
         }
         if (i < parts.length - 1 && current.isNotEmpty) {
           final plain = current.map((s) => s.text).join();
@@ -135,16 +149,20 @@ class TajweedWordMapper {
 
   /// Resolves the TajweedSegments matching [tokenText] using wordIndex cursor
   /// or normalized Arabic matching, gracefully falling back to plain text.
+  static final RegExp _trailingStopPattern = RegExp(r'[\s\u200C\u06D6-\u06ED]+$');
+
   static List<TajweedSegment> resolveTokenSegments({
     required String tokenText,
     required int preferredWordIndex,
     required List<List<TajweedSegment>> ayahWordSegments,
   }) {
+    final safeTokenText = TajweedParser.sanitizeUthmaniGlyphs(tokenText);
     if (ayahWordSegments.isEmpty) {
-      return [TajweedSegment(text: tokenText)];
+      return [TajweedSegment(text: safeTokenText)];
     }
 
-    final targetNorm = QuranRepository.normalizeUthmaniExpanded(tokenText);
+    final strippedTarget = safeTokenText.replaceAll(_trailingStopPattern, '');
+    final targetNorm = QuranRepository.normalizeUthmaniExpanded(strippedTarget);
     final candidates = <int>[
       preferredWordIndex,
       preferredWordIndex - 1,
@@ -157,13 +175,16 @@ class TajweedWordMapper {
 
     for (final idx in candidates) {
       if (idx < 0 || idx >= ayahWordSegments.length) continue;
-      final candidateText = ayahWordSegments[idx].map((s) => s.text).join();
+      final candidateText = ayahWordSegments[idx]
+          .map((s) => s.text)
+          .join()
+          .replaceAll(_trailingStopPattern, '');
       final candNorm = QuranRepository.normalizeUthmaniExpanded(candidateText);
       if (candNorm == targetNorm) {
         return ayahWordSegments[idx];
       }
     }
 
-    return [TajweedSegment(text: tokenText)];
+    return [TajweedSegment(text: safeTokenText)];
   }
 }

@@ -6,6 +6,7 @@ import '../../../core/services/admin_auth_service.dart';
 import '../../../core/services/app_update_service.dart';
 import '../../../core/services/audio_download_service.dart';
 import '../../../core/services/audio_player_service.dart';
+import '../../../core/services/hijri_calendar_service.dart';
 import '../../../core/services/notification_service.dart';
 import '../../../core/services/user_progress_service.dart';
 import '../../../core/theme/app_colors.dart';
@@ -27,6 +28,8 @@ class SettingsState {
   final EvaluationStrictness evalStrictness;
   final String geminiModel;
   final bool hasGeminiKey;
+  final int hijriDayOffset;
+  final bool rajabNotificationEnabled;
 
   const SettingsState({
     this.themeMode = ThemeMode.system,
@@ -39,6 +42,8 @@ class SettingsState {
     this.evalStrictness = EvaluationStrictness.intermediate,
     this.geminiModel = 'gemini-3.8-flash',
     this.hasGeminiKey = false,
+    this.hijriDayOffset = 0,
+    this.rajabNotificationEnabled = false,
   });
 
   SettingsState copyWith({
@@ -52,6 +57,8 @@ class SettingsState {
     EvaluationStrictness? evalStrictness,
     String? geminiModel,
     bool? hasGeminiKey,
+    int? hijriDayOffset,
+    bool? rajabNotificationEnabled,
   }) {
     return SettingsState(
       themeMode: themeMode ?? this.themeMode,
@@ -64,6 +71,8 @@ class SettingsState {
       evalStrictness: evalStrictness ?? this.evalStrictness,
       geminiModel: geminiModel ?? this.geminiModel,
       hasGeminiKey: hasGeminiKey ?? this.hasGeminiKey,
+      hijriDayOffset: hijriDayOffset ?? this.hijriDayOffset,
+      rajabNotificationEnabled: rajabNotificationEnabled ?? this.rajabNotificationEnabled,
     );
   }
 }
@@ -92,6 +101,8 @@ class SettingsNotifier extends StateNotifier<SettingsState> {
     final strictness = EvaluationStrictnessInfo.fromStorageKey(strictnessStr);
     final model = await GeminiRecitationService.getSelectedModel();
     final hasKey = await GeminiRecitationService.isKeyAvailable();
+    final hijriOffset = (_prefs?.getInt('setting_hijri_day_offset') ?? 0).clamp(-2, 2);
+    final rajabNotif = _prefs?.getBool('setting_rajab_notification_enabled') ?? false;
 
     state = SettingsState(
       themeMode: ThemeMode.values[themeIndex.clamp(0, ThemeMode.values.length - 1)],
@@ -104,6 +115,8 @@ class SettingsNotifier extends StateNotifier<SettingsState> {
       evalStrictness: strictness,
       geminiModel: model,
       hasGeminiKey: hasKey,
+      hijriDayOffset: hijriOffset,
+      rajabNotificationEnabled: rajabNotif,
     );
   }
 
@@ -184,6 +197,39 @@ class SettingsNotifier extends StateNotifier<SettingsState> {
     await GeminiRecitationService.saveSelectedModel(model);
     state = state.copyWith(geminiModel: model);
   }
+
+  Future<void> setHijriDayOffset(int offset) async {
+    final clamped = offset.clamp(-2, 2);
+    state = state.copyWith(hijriDayOffset: clamped);
+    await _prefs?.setInt('setting_hijri_day_offset', clamped);
+    if (state.rajabNotificationEnabled) {
+      await NotificationService.scheduleRajabNotification(
+        dayOffset: clamped,
+        promptPermission: false,
+      );
+    }
+  }
+
+  Future<bool> setRajabNotificationEnabled(bool enabled) async {
+    if (enabled) {
+      final ok = await NotificationService.scheduleRajabNotification(
+        dayOffset: state.hijriDayOffset,
+      );
+      if (!ok) {
+        state = state.copyWith(rajabNotificationEnabled: false);
+        await _prefs?.setBool('setting_rajab_notification_enabled', false);
+        return false;
+      }
+      state = state.copyWith(rajabNotificationEnabled: true);
+      await _prefs?.setBool('setting_rajab_notification_enabled', true);
+      return true;
+    } else {
+      state = state.copyWith(rajabNotificationEnabled: false);
+      await _prefs?.setBool('setting_rajab_notification_enabled', false);
+      await NotificationService.cancelRajabNotification();
+      return true;
+    }
+  }
 }
 
 final settingsProvider = StateNotifierProvider<SettingsNotifier, SettingsState>((ref) {
@@ -208,6 +254,14 @@ final evalStrictnessProvider = Provider<EvaluationStrictness>((ref) {
 
 final selectedReciterIdProvider = Provider<String>((ref) {
   return ref.watch(settingsProvider).selectedReciterId;
+});
+
+final hijriDayOffsetProvider = Provider<int>((ref) {
+  return ref.watch(settingsProvider).hijriDayOffset;
+});
+
+final rajabNotificationEnabledProvider = Provider<bool>((ref) {
+  return ref.watch(settingsProvider).rajabNotificationEnabled;
 });
 
 class SettingsScreen extends ConsumerStatefulWidget {
@@ -658,6 +712,143 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     },
                   ),
                 ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+
+          _buildSectionHeader('التقويم الهجري والأشهر الحرم'),
+          Card(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            child: Column(
+              children: [
+                Builder(
+                  builder: (context) {
+                    final now = DateTime.now();
+                    final hijriToday = HijriCalendarService.fromGregorian(
+                      now,
+                      dayOffset: settings.hijriDayOffset,
+                    );
+                    final nextRajab = HijriCalendarService.upcomingRajabDates(
+                      now,
+                      count: 1,
+                      dayOffset: settings.hijriDayOffset,
+                    ).first;
+                    final nextRajabStr =
+                        '${nextRajab.year}/${nextRajab.month.toString().padLeft(2, '0')}/${nextRajab.day.toString().padLeft(2, '0')}';
+
+                    return Column(
+                      children: [
+                        ListTile(
+                          leading: const Icon(Icons.nights_stay_outlined, color: AppColors.gold),
+                          title: const Text(
+                            'تعديل التاريخ الهجري (أم القرى)',
+                            style: TextStyle(fontFamily: 'Cairo'),
+                          ),
+                          subtitle: Text(
+                            'التاريخ الحالي: ${hijriToday.formattedAr}',
+                            style: const TextStyle(fontFamily: 'Cairo', fontSize: 11.5),
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                          child: Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: [-2, -1, 0, 1, 2].map((offset) {
+                              final selected = settings.hijriDayOffset == offset;
+                              final label = offset == 0
+                                  ? 'تلقائي (0)'
+                                  : (offset > 0 ? '+$offset يوم' : '$offset يوم');
+                              return ChoiceChip(
+                                label: Text(
+                                  label,
+                                  style: TextStyle(
+                                    fontFamily: 'Cairo',
+                                    fontSize: 11.5,
+                                    fontWeight: selected ? FontWeight.bold : FontWeight.normal,
+                                  ),
+                                ),
+                                selected: selected,
+                                onSelected: (_) => settingsNotifier.setHijriDayOffset(offset),
+                              );
+                            }).toList(),
+                          ),
+                        ),
+                        const Divider(height: 1),
+                        SwitchListTile(
+                          secondary: const Icon(Icons.mosque_outlined, color: AppColors.gold),
+                          title: const Text(
+                            'تنبيه دخول شهر رجب (الأشهر الحرم)',
+                            style: TextStyle(fontFamily: 'Cairo'),
+                          ),
+                          subtitle: Text(
+                            'إشعار تلقائي في 1 رجب من كل عام هجري (الموعد القادم: $nextRajabStr)',
+                            style: const TextStyle(fontFamily: 'Cairo', fontSize: 11),
+                          ),
+                          value: settings.rajabNotificationEnabled,
+                          onChanged: (val) async {
+                            final messenger = ScaffoldMessenger.of(context);
+                            final ok = await settingsNotifier.setRajabNotificationEnabled(val);
+                            if (!context.mounted) return;
+                            if (!ok) {
+                              messenger.showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                    'يرجى السماح بصلاحية الإشعارات لتفعيل تنبيه شهر رجب.',
+                                  ),
+                                ),
+                              );
+                            } else if (val) {
+                              messenger.showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    'تمت جدولة إشعار دخول شهر رجب (الموعد القادم: $nextRajabStr).',
+                                  ),
+                                ),
+                              );
+                            }
+                          },
+                        ),
+                        const Divider(height: 1),
+                        ListTile(
+                          leading: Icon(
+                            Icons.notifications_active_rounded,
+                            color: AppColors.adaptiveHeading(isDark),
+                          ),
+                          title: const Text(
+                            'تجربة إشعار شهر رجب',
+                            style: TextStyle(fontFamily: 'Cairo'),
+                          ),
+                          subtitle: const Text(
+                            'إرسال إشعار تجريبي فوري للتأكد من عمل التنبيهات',
+                            style: TextStyle(fontFamily: 'Cairo', fontSize: 11),
+                          ),
+                          trailing: OutlinedButton(
+                            onPressed: () async {
+                              final messenger = ScaffoldMessenger.of(context);
+                              final ok = await NotificationService.showRajabTestNotification();
+                              if (!context.mounted) return;
+                              messenger.showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    ok
+                                        ? 'تم إرسال إشعار تجريبي لشهر رجب المبارك.'
+                                        : 'يرجى السماح بصلاحية الإشعارات أولاً.',
+                                  ),
+                                ),
+                              );
+                            },
+                            child: const Text(
+                              'تجربة',
+                              style: TextStyle(fontFamily: 'Cairo', fontSize: 12),
+                            ),
+                          ),
+                        ),
+                      ],
+                    );
+                  },
+                ),
               ],
             ),
           ),

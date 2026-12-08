@@ -12,6 +12,7 @@ import '../../../core/widgets/state_views.dart';
 import '../../../core/widgets/vibrant_buttons.dart';
 import '../../jannah/presentation/widgets/jannah_launch_card.dart';
 import 'widgets/daily_summary_card.dart';
+import 'widgets/hijri_calendar_card.dart';
 
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
@@ -76,6 +77,7 @@ class HomeScreen extends ConsumerWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
+                          const HijriCalendarCard(),
                           summaryCard,
                           const SizedBox(height: 16),
                           const JannahLaunchCard(),
@@ -90,6 +92,7 @@ class HomeScreen extends ConsumerWidget {
                   ],
                 )
               else ...[
+                const HijriCalendarCard(),
                 // Sleek Reusable Summary Widget Card at top of Home Screen
                 summaryCard,
                 const SizedBox(height: 16),
