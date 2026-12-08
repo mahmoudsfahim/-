@@ -89,7 +89,13 @@ class MainScaffold extends ConsumerWidget {
     required this.navigationShell,
   });
 
-  void _onTap(int index) {
+  void _onTap(WidgetRef ref, int index) {
+    if (index != 1) {
+      if (ref.read(mushafFullscreenProvider)) {
+        ref.read(mushafFullscreenProvider.notifier).state = false;
+      }
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    }
     navigationShell.goBranch(
       index,
       initialLocation: index == navigationShell.currentIndex,
@@ -101,7 +107,7 @@ class MainScaffold extends ConsumerWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final currentIndex = navigationShell.currentIndex;
     final isFullscreen = ref.watch(mushafFullscreenProvider);
-    final hideBottomBar = currentIndex == 1 && isFullscreen;
+    final isMushafTab = currentIndex == 1;
 
     return JoodBackScope(
       currentIndex: currentIndex,
@@ -109,19 +115,52 @@ class MainScaffold extends ConsumerWidget {
         if (isFullscreen) {
           ref.read(mushafFullscreenProvider.notifier).state = false;
         }
+        SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
         navigationShell.goBranch(0, initialLocation: true);
       },
       child: Scaffold(
         key: mainScaffoldKey,
         drawer: const JoodSideDrawer(),
         drawerScrimColor: Colors.black54,
-        body: navigationShell,
-        bottomNavigationBar: hideBottomBar
+        // In Mushaf tab, render the navigation bar as a floating overlay inside
+        // a Stack so showing/hiding it causes ZERO layout shift on the Mushaf page.
+        body: isMushafTab
+            ? Stack(
+                children: [
+                  Positioned.fill(child: navigationShell),
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    child: IgnorePointer(
+                      ignoring: isFullscreen,
+                      child: AnimatedSlide(
+                        offset: isFullscreen ? const Offset(0, 1.2) : Offset.zero,
+                        duration: const Duration(milliseconds: 250),
+                        curve: Curves.easeOutCubic,
+                        child: AnimatedOpacity(
+                          opacity: isFullscreen ? 0.0 : 1.0,
+                          duration: const Duration(milliseconds: 250),
+                          curve: Curves.easeOutCubic,
+                          child: JoodNavigationBar(
+                            currentIndex: currentIndex,
+                            isDark: isDark,
+                            floatingOverlay: true,
+                            onDestinationSelected: (i) => _onTap(ref, i),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              )
+            : navigationShell,
+        bottomNavigationBar: isMushafTab
             ? null
             : JoodNavigationBar(
                 currentIndex: currentIndex,
                 isDark: isDark,
-                onDestinationSelected: _onTap,
+                onDestinationSelected: (i) => _onTap(ref, i),
               ),
       ),
     );
@@ -132,12 +171,14 @@ class MainScaffold extends ConsumerWidget {
 class JoodNavigationBar extends StatelessWidget {
   final int currentIndex;
   final bool isDark;
+  final bool floatingOverlay;
   final ValueChanged<int> onDestinationSelected;
 
   const JoodNavigationBar({
     super.key,
     required this.currentIndex,
     required this.isDark,
+    this.floatingOverlay = false,
     required this.onDestinationSelected,
   });
 
@@ -157,7 +198,9 @@ class JoodNavigationBar extends StatelessWidget {
         isDark ? AppColors.textMutedDark : AppColors.textMutedLight;
 
     return ColoredBox(
-      color: Theme.of(context).scaffoldBackgroundColor,
+      color: floatingOverlay
+          ? Colors.transparent
+          : Theme.of(context).scaffoldBackgroundColor,
       child: SafeArea(
         top: false,
         minimum: const EdgeInsets.fromLTRB(12, 4, 12, 8),
@@ -169,11 +212,20 @@ class JoodNavigationBar extends StatelessWidget {
               decoration: BoxDecoration(
                 color: barSurface,
                 borderRadius: BorderRadius.circular(22),
-                border: Border.all(color: borderColor, width: 1),
+                border: Border.all(
+                  color: floatingOverlay
+                      ? AppColors.accentGold.withValues(alpha: isDark ? 0.35 : 0.45)
+                      : borderColor,
+                  width: 1,
+                ),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.08),
-                    blurRadius: 16,
+                    color: Colors.black.withValues(
+                      alpha: floatingOverlay
+                          ? (isDark ? 0.48 : 0.16)
+                          : (isDark ? 0.35 : 0.08),
+                    ),
+                    blurRadius: floatingOverlay ? 22 : 16,
                     offset: const Offset(0, 4),
                   ),
                 ],
