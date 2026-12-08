@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../features/mushaf/presentation/mushaf_screen.dart';
 import '../theme/app_colors.dart';
+import 'jood_side_drawer.dart';
 
 /// مُغلف للتحكم الذكي في زر الرجوع (PopScope):
 /// - إذا لم يكن المستخدم في الشاشة الرئيسية (index != 0) يعود فوراً إلى الرئيسية.
@@ -78,6 +79,8 @@ class _JoodBackScopeState extends State<JoodBackScope> {
   }
 }
 
+final GlobalKey<ScaffoldState> mainScaffoldKey = GlobalKey<ScaffoldState>();
+
 class MainScaffold extends ConsumerWidget {
   final StatefulNavigationShell navigationShell;
 
@@ -109,6 +112,9 @@ class MainScaffold extends ConsumerWidget {
         navigationShell.goBranch(0, initialLocation: true);
       },
       child: Scaffold(
+        key: mainScaffoldKey,
+        drawer: const JoodSideDrawer(),
+        drawerScrimColor: Colors.black54,
         body: navigationShell,
         bottomNavigationBar: hideBottomBar
             ? null

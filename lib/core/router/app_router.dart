@@ -7,6 +7,8 @@ import '../../features/practice/presentation/practice_studio_screen.dart';
 import '../../features/tajweed/presentation/tajweed_catalog_screen.dart';
 import '../../features/progress/presentation/progress_screen.dart';
 import '../../features/jannah/presentation/jannah_screen.dart';
+import '../../features/audio/presentation/offline_downloads_screen.dart';
+import '../../features/mushaf/presentation/bookmarks_screen.dart';
 import '../../features/settings/presentation/settings_screen.dart';
 
 final GlobalKey<NavigatorState> rootNavigatorKey = GlobalKey<NavigatorState>();
@@ -111,6 +113,20 @@ final appRouter = GoRouter(
     ),
 
     // Sub-screens
+    GoRoute(
+      path: '/downloads',
+      parentNavigatorKey: rootNavigatorKey,
+      pageBuilder: (context, state) => const MaterialPage(
+        child: OfflineDownloadsScreen(),
+      ),
+    ),
+    GoRoute(
+      path: '/bookmarks',
+      parentNavigatorKey: rootNavigatorKey,
+      pageBuilder: (context, state) => const MaterialPage(
+        child: BookmarksScreen(),
+      ),
+    ),
     GoRoute(
       path: '/settings',
       parentNavigatorKey: rootNavigatorKey,

@@ -8,6 +8,7 @@ import '../../../core/services/daily_verse_service.dart';
 import '../../../core/services/user_progress_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/brand_logo.dart';
+import '../../../core/widgets/main_scaffold.dart';
 import '../../../core/widgets/responsive_container.dart';
 import '../../../core/widgets/state_views.dart';
 import '../../../core/widgets/vibrant_buttons.dart';
@@ -287,6 +288,11 @@ class HomeScreen extends ConsumerWidget {
       appBar: AppBar(
         toolbarHeight: 72,
         centerTitle: true,
+        leading: IconButton(
+          tooltip: 'القائمة الجانبية',
+          icon: const Icon(Icons.menu_rounded),
+          onPressed: () => mainScaffoldKey.currentState?.openDrawer(),
+        ),
         titleSpacing: 8,
         title: FittedBox(
           fit: BoxFit.scaleDown,
