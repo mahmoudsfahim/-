@@ -11,6 +11,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import android.provider.Settings
 import androidx.core.content.FileProvider
 import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -21,6 +22,7 @@ import java.io.FileOutputStream
 class MainActivity : AudioServiceActivity() {
     companion object {
         private const val IMAGE_CHANNEL = "com.jood.quran/image_actions"
+        private const val OVERLAY_CHANNEL = "com.jood.quran/jannah_overlay"
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -100,6 +102,44 @@ class MainActivity : AudioServiceActivity() {
                         }
                     }
 
+                    else -> result.notImplemented()
+                }
+            }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, OVERLAY_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "hasPermission" -> result.success(Settings.canDrawOverlays(this))
+                    "openPermissionSettings" -> {
+                        try {
+                            val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")).apply {
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            startActivity(intent)
+                            result.success(true)
+                        } catch (e: Exception) { result.error("SETTINGS_ERROR", e.message, null) }
+                    }
+                    "startOverlay" -> {
+                        if (!Settings.canDrawOverlays(this)) { result.success(false); return@setMethodCallHandler }
+                        try {
+                            val svcIntent = Intent(this, JannahOverlayService::class.java).apply { action = JannahOverlayService.ACTION_START }
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(svcIntent) else startService(svcIntent)
+                            result.success(true)
+                        } catch (e: Exception) { result.error("START_OVERLAY_ERROR", e.message, null) }
+                    }
+                    "stopOverlay" -> {
+                        try {
+                            stopService(Intent(this, JannahOverlayService::class.java))
+                            result.success(true)
+                        } catch (e: Exception) { result.error("STOP_OVERLAY_ERROR", e.message, null) }
+                    }
+                    "isOverlayRunning" -> result.success(JannahOverlayService.isRunning)
+                    "refreshOverlay" -> {
+                        if (JannahOverlayService.isRunning) {
+                            try { startService(Intent(this, JannahOverlayService::class.java).apply { action = JannahOverlayService.ACTION_REFRESH }) } catch (_: Exception) {}
+                        }
+                        result.success(true)
+                    }
                     else -> result.notImplemented()
                 }
             }

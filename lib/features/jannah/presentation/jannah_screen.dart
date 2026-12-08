@@ -5,6 +5,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/brand_logo.dart';
 import '../../../core/widgets/responsive_container.dart';
 import '../../../core/widgets/vibrant_buttons.dart';
+import '../data/jannah_overlay_service.dart';
 import '../data/jannah_service.dart';
 import '../domain/models/jannah_models.dart';
 
@@ -18,7 +19,31 @@ class JannahScreen extends ConsumerStatefulWidget {
   ConsumerState<JannahScreen> createState() => _JannahScreenState();
 }
 
-class _JannahScreenState extends ConsumerState<JannahScreen> {
+class _JannahScreenState extends ConsumerState<JannahScreen>
+    with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      ref.read(jannahProvider.notifier).reloadFromStorage();
+      ref.read(jannahOverlayEnabledProvider.notifier).syncFromNative();
+    });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      ref.read(jannahProvider.notifier).reloadFromStorage();
+      ref.read(jannahOverlayEnabledProvider.notifier).syncFromNative();
+    }
+  }
   String? _lastCelebratedDeedId;
   int _celebrationEpoch = 0;
 
@@ -62,6 +87,34 @@ class _JannahScreenState extends ConsumerState<JannahScreen> {
             padding: EdgeInsets.fromLTRB(hPad, 14, hPad, 32),
             children: [
               _buildTopSummaryCard(jannah, showToday, isDark),
+              if (JannahOverlayService.isSupported) ...[
+                const SizedBox(height: 12),
+                Card(
+                  elevation: 0.5,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    side: BorderSide(
+                      color: AppColors.gold.withValues(alpha: 0.45),
+                      width: 1,
+                    ),
+                  ),
+                  child: SwitchListTile(
+                    secondary: const Icon(Icons.bubble_chart_rounded, color: AppColors.gold),
+                    title: const Text(
+                      'الأيقونة العائمة للتسبيح السريع',
+                      style: TextStyle(fontFamily: 'Cairo', fontSize: 13.5, fontWeight: FontWeight.bold),
+                    ),
+                    subtitle: const Text(
+                      'إظهار فقاعة تسبيح عائمة فوق التطبيقات الأخرى (اختياري)',
+                      style: TextStyle(fontFamily: 'Cairo', fontSize: 11),
+                    ),
+                    value: ref.watch(jannahOverlayEnabledProvider),
+                    onChanged: (val) async {
+                      await ref.read(jannahOverlayEnabledProvider.notifier).setEnabled(context, val);
+                    },
+                  ),
+                ),
+              ],
               const SizedBox(height: 18),
 
               // Section Title: غرسك

@@ -13,6 +13,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/app_update_dialog.dart';
 import '../../../core/widgets/brand_logo.dart';
 import '../../../core/widgets/responsive_container.dart';
+import '../../jannah/data/jannah_overlay_service.dart';
 import '../../practice/domain/models/evaluation_models.dart';
 import '../../practice/services/gemini_recitation_service.dart';
 
@@ -709,6 +710,26 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       if (picked != null) {
                         settingsNotifier.setReminderTime(picked);
                       }
+                    },
+                  ),
+                ],
+                if (JannahOverlayService.isSupported) ...[
+                  const Divider(height: 1),
+                  SwitchListTile(
+                    secondary: const Icon(Icons.bubble_chart_rounded, color: AppColors.gold),
+                    title: const Text(
+                      'الأيقونة العائمة للتسبيح السريع',
+                      style: TextStyle(fontFamily: 'Cairo'),
+                    ),
+                    subtitle: const Text(
+                      'إظهار فقاعة «ابني جنتك» فوق التطبيقات الأخرى للتسبيح السريع',
+                      style: TextStyle(fontFamily: 'Cairo', fontSize: 11),
+                    ),
+                    value: ref.watch(jannahOverlayEnabledProvider),
+                    onChanged: (val) async {
+                      await ref
+                          .read(jannahOverlayEnabledProvider.notifier)
+                          .setEnabled(context, val);
                     },
                   ),
                 ],

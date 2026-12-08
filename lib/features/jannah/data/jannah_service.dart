@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../domain/models/jannah_models.dart';
+import 'jannah_overlay_service.dart';
 
 /// Persisted state notifier for 'ابني جنتك' with SharedPreferences storage
 /// and automatic daily reset of the 'اليوم' counters across calendar days.
@@ -91,6 +92,16 @@ class JannahNotifier extends StateNotifier<JannahState> {
     }
   }
 
+  /// Reloads persisted counts from SharedPreferences (e.g., after tasbeeh from
+  /// the native Android Floating Bubble while the app was in background).
+  Future<void> reloadFromStorage() async {
+    _prefs ??= await SharedPreferences.getInstance();
+    try {
+      await _prefs!.reload();
+    } catch (_) {}
+    await _load();
+  }
+
   Future<void> ensureDailyRollover() async {
     await ready;
     final todayKey = formatDayKey(_nowProvider());
@@ -128,6 +139,7 @@ class JannahNotifier extends StateNotifier<JannahState> {
     );
 
     await _persist();
+    await JannahOverlayService.refreshIfRunning();
   }
 
   Future<void> _persist() async {

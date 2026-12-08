@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:audio_session/audio_session.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,9 +9,50 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'audio_download_service.dart';
 import '../data/quran_data_provider.dart';
 import '../../features/audio/domain/models/reciter.dart';
+import '../../features/mushaf/data/quran_repository.dart';
 import '../../features/mushaf/domain/models/ayah.dart';
 
 enum RepeatMode { once, twice, thrice, fiveTimes, tenTimes, continuous }
+
+/// Persisted last-played Surah/Ayah position so users can resume listening
+/// seamlessly after closing the player or reopening the app.
+class SavedListeningProgress {
+  final int surahNumber;
+  final String surahName;
+  final int ayahInSurah;
+  final int globalAyahNumber;
+  final int pageNumber;
+  final String? reciterId;
+
+  const SavedListeningProgress({
+    required this.surahNumber,
+    required this.surahName,
+    required this.ayahInSurah,
+    required this.globalAyahNumber,
+    required this.pageNumber,
+    this.reciterId,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'surahNumber': surahNumber,
+        'surahName': surahName,
+        'ayahInSurah': ayahInSurah,
+        'globalAyahNumber': globalAyahNumber,
+        'pageNumber': pageNumber,
+        'reciterId': reciterId,
+      };
+
+  factory SavedListeningProgress.fromJson(Map<String, dynamic> json) {
+    return SavedListeningProgress(
+      surahNumber: (json['surahNumber'] as num?)?.toInt() ?? 1,
+      surahName: (json['surahName'] as String?) ?? '',
+      ayahInSurah: (json['ayahInSurah'] as num?)?.toInt() ?? 1,
+      globalAyahNumber: (json['globalAyahNumber'] as num?)?.toInt() ?? 1,
+      pageNumber: (json['pageNumber'] as num?)?.toInt() ?? 1,
+      reciterId: json['reciterId'] as String?,
+    );
+  }
+}
 
 class QuranAudioState {
   final bool isPlaying;
@@ -25,6 +67,7 @@ class QuranAudioState {
   final Duration position;
   final Duration duration;
   final String? errorMessage;
+  final SavedListeningProgress? savedProgress;
 
   const QuranAudioState({
     this.isPlaying = false,
@@ -39,6 +82,7 @@ class QuranAudioState {
     this.position = Duration.zero,
     this.duration = Duration.zero,
     this.errorMessage,
+    this.savedProgress,
   });
 
   QuranAudioState copyWith({
@@ -54,8 +98,10 @@ class QuranAudioState {
     Duration? position,
     Duration? duration,
     String? errorMessage,
+    SavedListeningProgress? savedProgress,
     bool clearError = false,
     bool clearCurrentAyah = false,
+    bool clearSavedProgress = false,
   }) {
     return QuranAudioState(
       isPlaying: isPlaying ?? this.isPlaying,
@@ -70,6 +116,7 @@ class QuranAudioState {
       position: position ?? this.position,
       duration: duration ?? this.duration,
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
+      savedProgress: clearSavedProgress ? null : (savedProgress ?? this.savedProgress),
     );
   }
 }
@@ -92,15 +139,80 @@ class QuranAudioNotifier extends StateNotifier<QuranAudioState> {
   bool _isDisposed = false;
   int _playGeneration = 0;
 
+  static const String _savedListeningKey = 'last_listening_progress_v1';
+
   QuranAudioNotifier(this._ref) : super(const QuranAudioState()) {
     _initAudioSession();
     _initPlayer();
     _loadSavedReciter();
+    _loadSavedProgress();
     _ref.listen<QuranDataState>(quranDataProvider, (prev, next) {
       if (state.reciter == null && next.reciters.isNotEmpty) {
         _loadSavedReciter();
       }
     });
+  }
+
+  Future<void> _loadSavedProgress() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_savedListeningKey);
+      if (raw == null || raw.isEmpty || _isDisposed) return;
+      final map = jsonDecode(raw) as Map<String, dynamic>;
+      final saved = SavedListeningProgress.fromJson(map);
+      if (!_isDisposed && saved.surahNumber >= 1 && saved.ayahInSurah >= 1) {
+        state = state.copyWith(savedProgress: saved);
+      }
+    } catch (e) {
+      if (kDebugMode) print('Error loading saved listening progress: $e');
+    }
+  }
+
+  Future<void> _saveListeningProgress(Ayah ayah) async {
+    final progress = SavedListeningProgress(
+      surahNumber: ayah.surahNumber,
+      surahName: ayah.surahName,
+      ayahInSurah: ayah.numberInSurah,
+      globalAyahNumber: ayah.number,
+      pageNumber: ayah.page,
+      reciterId: state.reciter?.id,
+    );
+    if (!_isDisposed) {
+      state = state.copyWith(savedProgress: progress);
+    }
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_savedListeningKey, jsonEncode(progress.toJson()));
+    } catch (e) {
+      if (kDebugMode) print('Error saving listening progress: $e');
+    }
+  }
+
+  Future<void> clearSavedListeningProgress() async {
+    if (!_isDisposed) {
+      state = state.copyWith(clearSavedProgress: true);
+    }
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_savedListeningKey);
+    } catch (_) {}
+  }
+
+  Future<void> resumeLastListening() async {
+    final saved = state.savedProgress;
+    if (saved == null || _isDisposed) return;
+    try {
+      final repo = _ref.read(quranRepositoryProvider);
+      final surahAyahs = await repo.getSurahAyahs(saved.surahNumber);
+      if (surahAyahs.isEmpty || _isDisposed) return;
+      final target = surahAyahs
+              .where((a) => a.numberInSurah == saved.ayahInSurah)
+              .firstOrNull ??
+          surahAyahs.first;
+      await playSurah(surahAyahs, startAyah: target);
+    } catch (e) {
+      if (kDebugMode) print('Error resuming listening: $e');
+    }
   }
 
   Future<void> _loadSavedReciter() async {
@@ -188,6 +300,7 @@ class QuranAudioNotifier extends StateNotifier<QuranAudioState> {
           position: Duration.zero,
           clearError: true,
         );
+        unawaited(_saveListeningProgress(activeAyah));
       }
       _precacheUpcomingAyahs(idx);
     });
@@ -250,6 +363,19 @@ class QuranAudioNotifier extends StateNotifier<QuranAudioState> {
       await _player.seek(Duration.zero, index: 0);
       await _player.play();
       return;
+    }
+
+    final lastPlayedAyah = _currentPlaylist.isNotEmpty ? _currentPlaylist.last : null;
+    if (lastPlayedAyah != null) {
+      final surahInfo = _ref
+          .read(quranDataProvider)
+          .surahs
+          .where((s) => s.number == lastPlayedAyah.surahNumber)
+          .firstOrNull;
+      if (surahInfo != null &&
+          lastPlayedAyah.numberInSurah >= surahInfo.numberOfAyahs) {
+        unawaited(clearSavedListeningProgress());
+      }
     }
 
     state = state.copyWith(
@@ -388,6 +514,7 @@ class QuranAudioNotifier extends StateNotifier<QuranAudioState> {
       currentRepeatCount: 1,
       clearError: true,
     );
+    unawaited(_saveListeningProgress(ayah));
 
     try {
       await _player.stop();
@@ -447,6 +574,9 @@ class QuranAudioNotifier extends StateNotifier<QuranAudioState> {
 
   Future<void> togglePlayPause() async {
     if (_player.playing) {
+      if (state.currentAyah != null) {
+        unawaited(_saveListeningProgress(state.currentAyah!));
+      }
       await _player.pause();
     } else if (state.errorMessage != null && state.currentAyah != null) {
       await playAyah(state.currentAyah!);
@@ -456,15 +586,21 @@ class QuranAudioNotifier extends StateNotifier<QuranAudioState> {
   }
 
   Future<void> stop() async {
+    final ayahToSave = state.currentAyah;
     _playGeneration++;
     _isLoadingAyah = false;
-    await _player.stop();
     state = state.copyWith(
       isPlaying: false,
       isLoading: false,
       clearCurrentAyah: true,
       clearError: true,
     );
+    if (ayahToSave != null) {
+      unawaited(_saveListeningProgress(ayahToSave));
+    }
+    try {
+      await _player.stop();
+    } catch (_) {}
   }
 
   Future<void> nextAyah() async {
