@@ -183,6 +183,7 @@ class _MushafScreenState extends ConsumerState<MushafScreen> {
     showDialog(
       context: context,
       useRootNavigator: true,
+      barrierColor: Colors.black.withValues(alpha: 0.65),
       builder: (ctx) => MushafSearchDialog(
         onSelectResult: (pageNum, sNum, aNum) {
           _goToPage(pageNum, surahNumber: sNum, ayahNumber: aNum);
@@ -398,9 +399,7 @@ class _MushafScreenState extends ConsumerState<MushafScreen> {
     required bool isDark,
     required double topSafePadding,
   }) {
-    final barBg = isDark
-        ? const Color(0xFF14241D).withValues(alpha: 0.96)
-        : AppColors.deepEmerald.withValues(alpha: 0.97);
+    final barBg = isDark ? const Color(0xFF14241D) : AppColors.deepEmerald;
 
     return Container(
       padding: EdgeInsets.fromLTRB(12, topSafePadding + 4, 12, 8),
@@ -509,6 +508,7 @@ class _MushafScreenState extends ConsumerState<MushafScreen> {
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,
+      barrierColor: Colors.black.withValues(alpha: 0.65),
       backgroundColor: palette.surfaceBg,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
@@ -662,6 +662,7 @@ class _MushafScreenState extends ConsumerState<MushafScreen> {
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,
+      barrierColor: Colors.black.withValues(alpha: 0.65),
       backgroundColor: palette.surfaceBg,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
       builder: (ctx) => MushafSheetThemeScope(
@@ -727,6 +728,7 @@ class _MushafScreenState extends ConsumerState<MushafScreen> {
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,
+      barrierColor: Colors.black.withValues(alpha: 0.65),
       backgroundColor: palette.surfaceBg,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
       builder: (ctx) => MushafSheetThemeScope(

@@ -102,6 +102,9 @@ class _JannahScreenState extends ConsumerState<JannahScreen>
     final deed = _primaryDeedForCategory(category);
     showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true,
+      isScrollControlled: true,
+      barrierColor: Colors.black.withValues(alpha: 0.65),
       backgroundColor: Colors.transparent,
       builder: (ctx) => Consumer(
         builder: (ctx, sheetRef, _) {
@@ -110,16 +113,25 @@ class _JannahScreenState extends ConsumerState<JannahScreen>
           final todayCount = jannahState.countForCategory(category, todayOnly: true);
           final totalCount = jannahState.countForCategory(category, todayOnly: false);
 
-          return Directionality(
+          return SafeArea(
+            top: false,
+            child: Directionality(
             textDirection: TextDirection.rtl,
             child: Container(
               padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
               decoration: BoxDecoration(
                 color: isDark ? const Color(0xFF13221B) : const Color(0xFFFFFDF7),
                 borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-                border: Border(
-                  top: BorderSide(color: AppColors.gold.withValues(alpha: 0.6), width: 1.5),
+                border: const Border(
+                  top: BorderSide(color: AppColors.gold, width: 1.6),
                 ),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Colors.black54,
+                    blurRadius: 24,
+                    offset: Offset(0, -4),
+                  ),
+                ],
               ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -223,6 +235,7 @@ class _JannahScreenState extends ConsumerState<JannahScreen>
                 ],
               ),
             ),
+          ),
           );
         },
       ),

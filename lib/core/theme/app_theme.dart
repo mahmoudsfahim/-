@@ -64,6 +64,26 @@ class AppTheme {
           textStyle: const TextStyle(fontFamily: fontUi, fontWeight: FontWeight.bold),
         ),
       ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        elevation: 20,
+        shadowColor: Colors.black54,
+        barrierColor: Colors.black.withValues(alpha: 0.65),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      ),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: Colors.white,
+        modalBackgroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        elevation: 20,
+        modalElevation: 20,
+        shadowColor: Colors.black54,
+        modalBarrierColor: Colors.black.withValues(alpha: 0.65),
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+        ),
+      ),
       bottomNavigationBarTheme: const BottomNavigationBarThemeData(
         backgroundColor: Colors.white,
         selectedItemColor: AppColors.primaryDarkGreen,
@@ -127,6 +147,26 @@ class AppTheme {
           side: const BorderSide(color: AppColors.vibrantGoldStart, width: 1.4),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
           textStyle: const TextStyle(fontFamily: fontUi, fontWeight: FontWeight.bold),
+        ),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: AppColors.surfaceDark,
+        surfaceTintColor: Colors.transparent,
+        elevation: 20,
+        shadowColor: Colors.black87,
+        barrierColor: Colors.black.withValues(alpha: 0.65),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      ),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: AppColors.surfaceDark,
+        modalBackgroundColor: AppColors.surfaceDark,
+        surfaceTintColor: Colors.transparent,
+        elevation: 20,
+        modalElevation: 20,
+        shadowColor: Colors.black87,
+        modalBarrierColor: Colors.black.withValues(alpha: 0.65),
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
         ),
       ),
       bottomNavigationBarTheme: const BottomNavigationBarThemeData(

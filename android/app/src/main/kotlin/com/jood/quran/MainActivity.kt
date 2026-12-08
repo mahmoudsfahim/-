@@ -106,8 +106,13 @@ class MainActivity : AudioServiceActivity() {
                 }
             }
 
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, OVERLAY_CHANNEL)
-            .setMethodCallHandler { call, result ->
+        val overlayChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, OVERLAY_CHANNEL)
+        JannahOverlayService.onCountUpdatedListener = {
+            try {
+                overlayChannel.invokeMethod("onOverlayCountChanged", null)
+            } catch (_: Exception) {}
+        }
+        overlayChannel.setMethodCallHandler { call, result ->
                 when (call.method) {
                     "hasPermission" -> result.success(Settings.canDrawOverlays(this))
                     "openPermissionSettings" -> {
@@ -143,6 +148,11 @@ class MainActivity : AudioServiceActivity() {
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    override fun onDestroy() {
+        JannahOverlayService.onCountUpdatedListener = null
+        super.onDestroy()
     }
 
     private fun saveToCacheAndGetUri(bytes: ByteArray, fileName: String): Uri {

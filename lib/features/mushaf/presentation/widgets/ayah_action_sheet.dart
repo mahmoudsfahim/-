@@ -64,9 +64,6 @@ class _AyahActionSheetState extends ConsumerState<AyahActionSheet> {
     final audioState = ref.watch(quranAudioProvider);
     final audioNotifier = ref.read(quranAudioProvider.notifier);
     final savedProgress = audioState.savedProgress;
-    final hasResumeForThisSurah = savedProgress != null &&
-        savedProgress.surahNumber == widget.ayah.surahNumber &&
-        savedProgress.ayahInSurah > 1;
     final tajweedSpots = (widget.ayah.tajweed != null && widget.ayah.tajweed!.isNotEmpty)
         ? TajweedParser.extractWordRules(widget.ayah.tajweed!)
         : const <ExtractedTajweedSpot>[];
@@ -84,6 +81,10 @@ class _AyahActionSheetState extends ConsumerState<AyahActionSheet> {
           decoration: BoxDecoration(
             color: palette.surfaceBg,
             borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+            border: Border(top: BorderSide(color: palette.surfaceBorder, width: 1.5)),
+            boxShadow: const [
+              BoxShadow(color: Colors.black54, blurRadius: 24, offset: Offset(0, -4)),
+            ],
           ),
           child: ListView(
             controller: scrollController,
@@ -201,18 +202,19 @@ class _AyahActionSheetState extends ConsumerState<AyahActionSheet> {
               ),
               const SizedBox(height: 16),
 
-              // Primary Actions Row (استماع للآية + تسميع الآية + السورة كاملة)
+              // Primary Actions: 4 Quran Audio Playback Modes + Practice + Direct Copy Options
               Row(
                 children: [
                   Expanded(
                     child: VibrantGradientButton.emerald(
-                      label: 'استماع للآية',
-                      icon: Icons.play_arrow_rounded,
+                      label: 'هذه الآية فقط',
+                      icon: Icons.looks_one_outlined,
                       iconSize: 20,
                       borderRadius: 12,
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
                       onPressed: () {
-                        audioNotifier.playAyah(widget.ayah, playlist: widget.pageAyahs);
+                        HapticFeedback.lightImpact();
+                        audioNotifier.playSingleAyah(widget.ayah);
                         Navigator.pop(context);
                       },
                     ),
@@ -227,142 +229,156 @@ class _AyahActionSheetState extends ConsumerState<AyahActionSheet> {
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
                       onPressed: () {
                         Navigator.pop(context);
-                        context.go('/practice?surah=${widget.ayah.surahNumber}&ayah=${widget.ayah.numberInSurah}');
+                        context.go(
+                          '/practice?surah=${widget.ayah.surahNumber}&ayah=${widget.ayah.numberInSurah}',
+                        );
                       },
                     ),
                   ),
                 ],
               ),
               const SizedBox(height: 10),
-              if (hasResumeForThisSurah) ...[
-                SizedBox(
-                  width: double.infinity,
-                  child: VibrantGradientButton.goldOutline(
-                    label: 'متابعة سورة ${widget.ayah.surahName} من آية ${savedProgress.ayahInSurah}',
-                    icon: Icons.play_circle_outline_rounded,
-                    iconSize: 22,
-                    borderRadius: 12,
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-                    onPressed: () async {
-                      final repo = ref.read(quranRepositoryProvider);
-                      final surahNumber = widget.ayah.surahNumber;
-                      final targetAyahNum = savedProgress.ayahInSurah;
-                      Navigator.pop(context);
-                      final surahAyahs = await repo.getSurahAyahs(surahNumber);
-                      if (surahAyahs.isNotEmpty) {
-                        final target = surahAyahs
-                                .where((a) => a.numberInSurah == targetAyahNum)
-                                .firstOrNull ??
-                            surahAyahs.first;
-                        await audioNotifier.playSurah(surahAyahs, startAyah: target);
-                      }
-                    },
-                  ),
+              SizedBox(
+                width: double.infinity,
+                child: VibrantGradientButton.goldOutline(
+                  label:
+                      'استكمال سورة ${widget.ayah.surahName} من آية ${widget.ayah.numberInSurah}',
+                  icon: Icons.playlist_play_rounded,
+                  iconSize: 21,
+                  borderRadius: 12,
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                  onPressed: () {
+                    HapticFeedback.lightImpact();
+                    Navigator.pop(context);
+                    audioNotifier.playSurahFromAyah(widget.ayah);
+                  },
                 ),
-                const SizedBox(height: 6),
-                Row(
-                  children: [
-                    if (widget.ayah.numberInSurah > 1 &&
-                        widget.ayah.numberInSurah != savedProgress.ayahInSurah)
-                      Expanded(
-                        child: TextButton.icon(
-                          onPressed: () async {
-                            final repo = ref.read(quranRepositoryProvider);
-                            final startAyah = widget.ayah;
-                            Navigator.pop(context);
-                            final surahAyahs = await repo.getSurahAyahs(startAyah.surahNumber);
-                            if (surahAyahs.isNotEmpty) {
-                              await audioNotifier.playSurah(surahAyahs, startAyah: startAyah);
-                            }
-                          },
-                          icon: const Icon(Icons.playlist_play_rounded, size: 18),
-                          label: Text(
-                            'من آية ${widget.ayah.numberInSurah}',
-                            style: const TextStyle(fontFamily: 'Cairo', fontSize: 12, fontWeight: FontWeight.w600),
-                          ),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                        side: BorderSide(color: palette.surfaceBorder),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
                         ),
                       ),
+                      onPressed: () {
+                        HapticFeedback.lightImpact();
+                        Navigator.pop(context);
+                        audioNotifier.playFullSurah(widget.ayah.surahNumber);
+                      },
+                      icon: Icon(Icons.replay_rounded, size: 17, color: palette.ornamentColor),
+                      label: Text(
+                        'تشغيل السورة كاملة',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: 'Cairo',
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.bold,
+                          color: palette.textColor,
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (savedProgress != null) ...[
+                    const SizedBox(width: 8),
                     Expanded(
-                      child: TextButton.icon(
-                        onPressed: () async {
-                          final repo = ref.read(quranRepositoryProvider);
-                          final surahNumber = widget.ayah.surahNumber;
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                          side: BorderSide(color: palette.surfaceBorder),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        onPressed: () {
+                          HapticFeedback.lightImpact();
                           Navigator.pop(context);
-                          final surahAyahs = await repo.getSurahAyahs(surahNumber);
-                          if (surahAyahs.isNotEmpty) {
-                            await audioNotifier.playSurah(surahAyahs);
-                          }
+                          audioNotifier.resumeLastListening();
                         },
-                        icon: const Icon(Icons.replay_rounded, size: 17),
-                        label: const Text(
-                          'السورة من الأول',
-                          style: TextStyle(fontFamily: 'Cairo', fontSize: 12, fontWeight: FontWeight.w600),
+                        icon: Icon(Icons.restore_rounded, size: 17, color: palette.ornamentColor),
+                        label: Text(
+                          'آخر توقف (${savedProgress.surahName}: ${savedProgress.ayahInSurah})',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontFamily: 'Cairo',
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                            color: palette.textColor,
+                          ),
                         ),
                       ),
                     ),
                   ],
-                ),
-              ] else if (widget.ayah.numberInSurah > 1) ...[
-                SizedBox(
-                  width: double.infinity,
-                  child: VibrantGradientButton.goldOutline(
-                    label: 'استكمال سورة ${widget.ayah.surahName} من آية ${widget.ayah.numberInSurah}',
-                    icon: Icons.playlist_play_rounded,
-                    iconSize: 22,
-                    borderRadius: 12,
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-                    onPressed: () async {
-                      final repo = ref.read(quranRepositoryProvider);
-                      final startAyah = widget.ayah;
-                      Navigator.pop(context);
-                      final surahAyahs = await repo.getSurahAyahs(startAyah.surahNumber);
-                      if (surahAyahs.isNotEmpty) {
-                        await audioNotifier.playSurah(surahAyahs, startAyah: startAyah);
-                      }
-                    },
-                  ),
-                ),
-                Align(
-                  alignment: AlignmentDirectional.centerEnd,
-                  child: TextButton.icon(
-                    onPressed: () async {
-                      final repo = ref.read(quranRepositoryProvider);
-                      final surahNumber = widget.ayah.surahNumber;
-                      Navigator.pop(context);
-                      final surahAyahs = await repo.getSurahAyahs(surahNumber);
-                      if (surahAyahs.isNotEmpty) {
-                        await audioNotifier.playSurah(surahAyahs);
-                      }
-                    },
-                    icon: const Icon(Icons.replay_rounded, size: 17),
-                    label: const Text(
-                      'بدء السورة من الأول',
-                      style: TextStyle(fontFamily: 'Cairo', fontSize: 12, fontWeight: FontWeight.w600),
+                ],
+              ),
+              const SizedBox(height: 12),
+
+              // Direct Copy Buttons Row (بالتشكيل / بدون تشكيل)
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                        side: BorderSide(color: AppColors.gold.withValues(alpha: 0.55)),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      onPressed: () => copyAyahWithFeedback(
+                        context,
+                        widget.ayah,
+                        withDiacritics: true,
+                      ),
+                      icon: const Icon(Icons.copy_rounded, size: 17, color: AppColors.gold),
+                      label: Text(
+                        'نسخ بالتشكيل',
+                        style: TextStyle(
+                          fontFamily: 'Cairo',
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          color: palette.textColor,
+                        ),
+                      ),
                     ),
                   ),
-                ),
-              ] else ...[
-                SizedBox(
-                  width: double.infinity,
-                  child: VibrantGradientButton.goldOutline(
-                    label: 'السورة كاملة (سورة ${widget.ayah.surahName})',
-                    icon: Icons.playlist_play_rounded,
-                    iconSize: 22,
-                    borderRadius: 12,
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-                    onPressed: () async {
-                      final repo = ref.read(quranRepositoryProvider);
-                      final surahNumber = widget.ayah.surahNumber;
-                      Navigator.pop(context);
-                      final surahAyahs = await repo.getSurahAyahs(surahNumber);
-                      if (surahAyahs.isNotEmpty) {
-                        await audioNotifier.playSurah(surahAyahs);
-                      }
-                    },
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                        side: BorderSide(color: palette.surfaceBorder),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      onPressed: () => copyAyahWithFeedback(
+                        context,
+                        widget.ayah,
+                        withDiacritics: false,
+                      ),
+                      icon: Icon(Icons.notes_rounded, size: 17, color: palette.ornamentColor),
+                      label: Text(
+                        'نسخ بدون تشكيل',
+                        style: TextStyle(
+                          fontFamily: 'Cairo',
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          color: palette.textColor,
+                        ),
+                      ),
+                    ),
                   ),
-                ),
-              ],
-              const SizedBox(height: 16),
+                ],
+              ),
+              const SizedBox(height: 14),
 
               // Secondary Actions
               ListTile(
@@ -581,6 +597,7 @@ class _AyahActionSheetState extends ConsumerState<AyahActionSheet> {
       context: hostContext,
       useRootNavigator: true,
       isScrollControlled: true,
+      barrierColor: Colors.black.withValues(alpha: 0.65),
       backgroundColor: MushafPaperPalette.of(ref.read(mushafPaperThemeProvider)).surfaceBg,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
@@ -620,10 +637,11 @@ class _AyahActionSheetState extends ConsumerState<AyahActionSheet> {
                   subtitle: const Text('نص الآية بالرسم العثماني وعلامات الضبط', style: TextStyle(fontFamily: 'Cairo', fontSize: 11)),
                   onTap: () {
                     Clipboard.setData(ClipboardData(
-                      text: '﴿ ${widget.ayah.text} ﴾ [سورة ${widget.ayah.surahName}: ${widget.ayah.numberInSurah}]',
+                      text: formatAyahForCopy(widget.ayah, withDiacritics: true),
                     ));
                     Navigator.pop(ctx);
-                    _showSnackBarSafe(messenger, hostContext, 'تم نسخ نص الآية بالتشكيل كاملاً');
+                    HapticFeedback.lightImpact();
+                    _showSnackBarSafe(messenger, hostContext, 'تم نسخ الآية بنجاح (بالتشكيل)');
                   },
                 ),
                 const Divider(height: 1),
@@ -633,15 +651,12 @@ class _AyahActionSheetState extends ConsumerState<AyahActionSheet> {
                   title: const Text('نسخ بدون تشكيل', style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold)),
                   subtitle: const Text('نص مبسط مجرد من الحركات لسهولة البحث والمراسلة', style: TextStyle(fontFamily: 'Cairo', fontSize: 11)),
                   onTap: () {
-                    final plainText = widget.ayah.text.replaceAll(
-                      RegExp(r'[\u064B-\u065F\u0670\u06D6-\u06ED]'),
-                      '',
-                    );
                     Clipboard.setData(ClipboardData(
-                      text: '﴿ $plainText ﴾ [سورة ${widget.ayah.surahName}: ${widget.ayah.numberInSurah}]',
+                      text: formatAyahForCopy(widget.ayah, withDiacritics: false),
                     ));
                     Navigator.pop(ctx);
-                    _showSnackBarSafe(messenger, hostContext, 'تم نسخ نص الآية بدون تشكيل');
+                    HapticFeedback.lightImpact();
+                    _showSnackBarSafe(messenger, hostContext, 'تم نسخ الآية بنجاح (بدون تشكيل)');
                   },
                 ),
                 const Divider(height: 1),

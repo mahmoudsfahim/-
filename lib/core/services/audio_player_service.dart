@@ -14,6 +14,13 @@ import '../../features/mushaf/domain/models/ayah.dart';
 
 enum RepeatMode { once, twice, thrice, fiveTimes, tenTimes, continuous }
 
+enum AudioPlaybackScope {
+  singleAyah,
+  surahFromAyah,
+  fullSurah,
+  page,
+}
+
 /// Persisted last-played Surah/Ayah position so users can resume listening
 /// seamlessly after closing the player or reopening the app.
 class SavedListeningProgress {
@@ -68,6 +75,7 @@ class QuranAudioState {
   final Duration duration;
   final String? errorMessage;
   final SavedListeningProgress? savedProgress;
+  final AudioPlaybackScope playbackScope;
 
   const QuranAudioState({
     this.isPlaying = false,
@@ -83,6 +91,7 @@ class QuranAudioState {
     this.duration = Duration.zero,
     this.errorMessage,
     this.savedProgress,
+    this.playbackScope = AudioPlaybackScope.surahFromAyah,
   });
 
   QuranAudioState copyWith({
@@ -99,6 +108,7 @@ class QuranAudioState {
     Duration? duration,
     String? errorMessage,
     SavedListeningProgress? savedProgress,
+    AudioPlaybackScope? playbackScope,
     bool clearError = false,
     bool clearCurrentAyah = false,
     bool clearSavedProgress = false,
@@ -117,6 +127,7 @@ class QuranAudioState {
       duration: duration ?? this.duration,
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
       savedProgress: clearSavedProgress ? null : (savedProgress ?? this.savedProgress),
+      playbackScope: playbackScope ?? this.playbackScope,
     );
   }
 }
@@ -366,7 +377,7 @@ class QuranAudioNotifier extends StateNotifier<QuranAudioState> {
     }
 
     final lastPlayedAyah = _currentPlaylist.isNotEmpty ? _currentPlaylist.last : null;
-    if (lastPlayedAyah != null) {
+    if (lastPlayedAyah != null && state.playbackScope != AudioPlaybackScope.singleAyah && _currentPlaylist.length > 1) {
       final surahInfo = _ref
           .read(quranDataProvider)
           .surahs
@@ -454,18 +465,94 @@ class QuranAudioNotifier extends StateNotifier<QuranAudioState> {
     );
   }
 
+  /// 1. استماع لهذه الآية فقط (يتوقف بعدها مع دعم التكرار)
+  Future<void> playSingleAyah(Ayah ayah) async {
+    await playAyah(
+      ayah,
+      playlist: [ayah],
+      scope: AudioPlaybackScope.singleAyah,
+      singleOnly: true,
+    );
+  }
+
+  /// 2. استكمال السورة من هذه الآية حتى نهايتها (مع تقليب الصفحات تلقائياً)
+  Future<void> playSurahFromAyah(Ayah ayah) async {
+    if (_isDisposed) return;
+    try {
+      final surahAyahs =
+          await _ref.read(quranRepositoryProvider).getSurahAyahs(ayah.surahNumber);
+      if (surahAyahs.isEmpty || _isDisposed) return;
+      final target = surahAyahs
+              .where((a) => a.numberInSurah == ayah.numberInSurah)
+              .firstOrNull ??
+          ayah;
+      await playAyah(
+        target,
+        playlist: surahAyahs,
+        scope: ayah.numberInSurah == 1
+            ? AudioPlaybackScope.fullSurah
+            : AudioPlaybackScope.surahFromAyah,
+      );
+    } catch (e) {
+      if (kDebugMode) print('Error in playSurahFromAyah: $e');
+    }
+  }
+
+  /// 3. تشغيل السورة كاملة من الآية رقم 1
+  Future<void> playFullSurah(int surahNumber) async {
+    if (_isDisposed) return;
+    try {
+      final surahAyahs =
+          await _ref.read(quranRepositoryProvider).getSurahAyahs(surahNumber);
+      if (surahAyahs.isEmpty || _isDisposed) return;
+      await playAyah(
+        surahAyahs.first,
+        playlist: surahAyahs,
+        scope: AudioPlaybackScope.fullSurah,
+      );
+    } catch (e) {
+      if (kDebugMode) print('Error in playFullSurah: $e');
+    }
+  }
+
   /// تشغيل سورة كاملة أو قائمة آيات متصلة بدون فواصل (True Gapless Playback)
-  Future<void> playSurah(List<Ayah> surahAyahs, {Ayah? startAyah}) async {
+  Future<void> playSurah(
+    List<Ayah> surahAyahs, {
+    Ayah? startAyah,
+    AudioPlaybackScope? scope,
+  }) async {
     if (surahAyahs.isEmpty) return;
     final target = startAyah ?? surahAyahs.first;
-    await playAyah(target, playlist: surahAyahs);
+    await playAyah(
+      target,
+      playlist: surahAyahs,
+      scope: scope ??
+          (startAyah == null || startAyah.numberInSurah == 1
+              ? AudioPlaybackScope.fullSurah
+              : AudioPlaybackScope.surahFromAyah),
+    );
   }
 
   /// Play an ayah or entire playlist continuously via ConcatenatingAudioSource
-  Future<void> playAyah(Ayah ayah, {List<Ayah>? playlist}) async {
+  Future<void> playAyah(
+    Ayah ayah, {
+    List<Ayah>? playlist,
+    AudioPlaybackScope? scope,
+    bool singleOnly = false,
+  }) async {
     if (_isDisposed) return;
 
-    if (playlist != null && playlist.isNotEmpty) {
+    final resolvedScope = scope ??
+        (singleOnly
+            ? AudioPlaybackScope.singleAyah
+            : (playlist != null && playlist.length > 1
+                ? AudioPlaybackScope.page
+                : state.playbackScope));
+
+    if (singleOnly) {
+      _currentPlaylist = [ayah];
+      _currentPlaylistIndex = 0;
+    } else if (playlist != null && playlist.isNotEmpty) {
       _currentPlaylist = List<Ayah>.from(playlist);
       _currentPlaylistIndex =
           _currentPlaylist.indexWhere((a) => a.number == ayah.number);
@@ -512,6 +599,7 @@ class QuranAudioNotifier extends StateNotifier<QuranAudioState> {
       currentAyahInSurah: ayah.numberInSurah,
       reciter: reciter,
       currentRepeatCount: 1,
+      playbackScope: resolvedScope,
       clearError: true,
     );
     unawaited(_saveListeningProgress(ayah));

@@ -11,6 +11,20 @@ class JannahOverlayService {
   JannahOverlayService._();
 
   static const MethodChannel _channel = MethodChannel('com.jood.quran/jannah_overlay');
+  static VoidCallback? _onCountChanged;
+  static bool _handlerRegistered = false;
+
+  static void registerCountChangedCallback(VoidCallback? callback) {
+    _onCountChanged = callback;
+    if (!isSupported || _handlerRegistered) return;
+    _handlerRegistered = true;
+    _channel.setMethodCallHandler((call) async {
+      if (call.method == 'onOverlayCountChanged') {
+        _onCountChanged?.call();
+      }
+      return null;
+    });
+  }
   static const String _prefEnabledKey = 'jannah_overlay_enabled';
 
   /// System overlay bubbles are only supported on Android.

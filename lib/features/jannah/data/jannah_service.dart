@@ -24,6 +24,9 @@ class JannahNotifier extends StateNotifier<JannahState> {
         _nowProvider = nowProvider ?? DateTime.now,
         super(const JannahState()) {
     ready = _load();
+    JannahOverlayService.registerCountChangedCallback(() {
+      reloadFromStorage();
+    });
   }
 
   static String formatDayKey(DateTime dt) {

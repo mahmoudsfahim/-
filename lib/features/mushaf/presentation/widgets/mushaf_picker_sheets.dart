@@ -198,6 +198,7 @@ Future<void> showSurahPickerSheet({
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,
+    barrierColor: Colors.black.withValues(alpha: 0.65),
     backgroundColor: palette?.surfaceBg ?? (isDark ? AppColors.bgDarkSlate : AppColors.bgCreamLight),
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
@@ -259,6 +260,7 @@ Future<void> showJuzPickerSheet({
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,
+    barrierColor: Colors.black.withValues(alpha: 0.65),
     backgroundColor: palette?.surfaceBg ?? (isDark ? AppColors.bgDarkSlate : AppColors.bgCreamLight),
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(22)),

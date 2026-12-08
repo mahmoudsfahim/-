@@ -117,6 +117,7 @@ class MainScaffold extends ConsumerWidget {
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,
+      barrierColor: Colors.black.withValues(alpha: 0.65),
       backgroundColor: Colors.transparent,
       builder: (_) => SafeArea(
         top: false,

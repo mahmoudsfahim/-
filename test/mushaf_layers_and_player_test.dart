@@ -29,6 +29,42 @@ class _FakeAudioNotifier extends StateNotifier<QuranAudioState>
     state = state.copyWith(isPlaying: !state.isPlaying);
   }
 
+  String? lastModeCalled;
+
+  void setSaved(SavedListeningProgress saved) {
+    state = state.copyWith(savedProgress: saved);
+  }
+
+  @override
+  Future<void> playSingleAyah(Ayah ayah) async {
+    lastModeCalled = 'single:${ayah.surahNumber}:${ayah.numberInSurah}';
+    state = state.copyWith(
+      currentAyah: ayah,
+      isPlaying: true,
+      playbackScope: AudioPlaybackScope.singleAyah,
+    );
+  }
+
+  @override
+  Future<void> playSurahFromAyah(Ayah ayah) async {
+    lastModeCalled = 'fromAyah:${ayah.surahNumber}:${ayah.numberInSurah}';
+    state = state.copyWith(
+      currentAyah: ayah,
+      isPlaying: true,
+      playbackScope: AudioPlaybackScope.surahFromAyah,
+    );
+  }
+
+  @override
+  Future<void> playFullSurah(int surahNumber) async {
+    lastModeCalled = 'fullSurah:$surahNumber';
+  }
+
+  @override
+  Future<void> resumeLastListening() async {
+    lastModeCalled = 'resumeLast';
+  }
+
   @override
   Future<void> stop() async {
     state = const QuranAudioState();
@@ -215,6 +251,96 @@ void main() {
       await fakeAudio.stop();
       await tester.pumpAndSettle();
       expect(find.byType(MushafMiniFloatingPill), findsNothing);
+    },
+  );
+
+
+  test(
+    'formatAyahForCopy formats Ayah cleanly with and without diacritics + 100% opaque palettes',
+    () {
+      const nisaAyah = Ayah(
+        number: 536,
+        numberInSurah: 43,
+        text: 'يَٰٓأَيُّهَا ٱلَّذِينَ ءَامَنُوا۟',
+        surahNumber: 4,
+        surahName: 'النساء',
+        page: 85,
+        juz: 5,
+        hizbQuarter: 19,
+      );
+
+      final withTashkeel = formatAyahForCopy(nisaAyah, withDiacritics: true);
+      expect(withTashkeel, '﴿يَٰٓأَيُّهَا ٱلَّذِينَ ءَامَنُوا۟﴾ [سورة النساء: آية 43]');
+
+      final plain = formatAyahForCopy(nisaAyah, withDiacritics: false);
+      expect(plain, '﴿يأيها الذين ءامنوا﴾ [سورة النساء: آية 43]');
+
+      for (final th in MushafPaperTheme.values) {
+        final pal = MushafPaperPalette.of(th);
+        expect(pal.surfaceBg.a, 1.0,
+            reason: '${pal.label} surfaceBg must be 100% opaque');
+        expect(pal.background.a, 1.0,
+            reason: '${pal.label} background must be 100% opaque');
+      }
+    },
+  );
+
+  testWidgets(
+    'WahyAyahQuickBar exposes all 4 playback modes & 2 copy modes in Light and Dark themes',
+    (tester) async {
+      final fakeAudio = _FakeAudioNotifier();
+      fakeAudio.setSaved(
+        const SavedListeningProgress(
+          surahNumber: 4,
+          surahName: 'النساء',
+          ayahInSurah: 43,
+          globalAyahNumber: 536,
+          pageNumber: 85,
+        ),
+      );
+
+      for (final theme in [
+        MushafPaperTheme.warmPaper,
+        MushafPaperTheme.darkSlate,
+      ]) {
+        final palette = MushafPaperPalette.of(theme);
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              quranAudioProvider.overrideWith((ref) => fakeAudio),
+            ],
+            child: MaterialApp(
+              home: Scaffold(
+                body: WahyAyahQuickBar(
+                  ayah: sampleAyah,
+                  pageAyahs: const [sampleAyah],
+                  palette: palette,
+                  onClose: () {},
+                  onOpenFullDetails: () {},
+                ),
+              ),
+            ),
+          ),
+        );
+
+        // Open Copy options -> verify both copy buttons appear
+        await tester.tap(find.text('نسخ'));
+        await tester.pumpAndSettle();
+        expect(find.text('نسخ بالتشكيل'), findsOneWidget);
+        expect(find.text('نسخ بدون تشكيل'), findsOneWidget);
+
+        // Open Listening options -> verify all 4 playback modes work
+        await tester.tap(find.text('استماع'));
+        await tester.pumpAndSettle();
+        expect(find.text('هذه الآية فقط'), findsOneWidget);
+        expect(find.text('استكمال السورة من هنا'), findsOneWidget);
+        expect(find.text('السورة كاملة من البداية'), findsOneWidget);
+        expect(find.textContaining('من آخر توقف'), findsOneWidget);
+
+        await tester.tap(find.text('هذه الآية فقط'));
+        await tester.pumpAndSettle();
+        expect(fakeAudio.lastModeCalled, 'single:1:1');
+      }
     },
   );
 }

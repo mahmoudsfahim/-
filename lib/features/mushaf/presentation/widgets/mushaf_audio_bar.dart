@@ -85,6 +85,19 @@ class MushafAudioBar extends ConsumerWidget {
     );
   }
 
+  String _scopeLabel(AudioPlaybackScope scope) {
+    switch (scope) {
+      case AudioPlaybackScope.singleAyah:
+        return 'هذه الآية فقط';
+      case AudioPlaybackScope.surahFromAyah:
+        return 'استكمال السورة';
+      case AudioPlaybackScope.fullSurah:
+        return 'السورة كاملة';
+      case AudioPlaybackScope.page:
+        return 'تلاوة الصفحة';
+    }
+  }
+
   /// Compact Mini Player (نحيف ومضغوط للقراءة دون حجب المصحف)
   Widget _buildMiniPlayer(
     BuildContext context,
@@ -130,7 +143,7 @@ class MushafAudioBar extends ConsumerWidget {
                     ],
                   ),
                   Text(
-                    'سورة ${currentAyah.surahName} • آية ${currentAyah.numberInSurah}',
+                    'سورة ${currentAyah.surahName} • آية ${currentAyah.numberInSurah} (${_scopeLabel(audioState.playbackScope)})',
                     style: TextStyle(
                       fontFamily: 'Cairo',
                       fontSize: 10.5,
@@ -178,6 +191,23 @@ class MushafAudioBar extends ConsumerWidget {
               ),
 
         const SizedBox(width: 4),
+
+        // Playback Modes Sheet Button (4 modes)
+        IconButton(
+          icon: const Icon(Icons.playlist_play_rounded, size: 22, color: AppColors.gold),
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+          tooltip: 'خيارات الاستماع والتلاوة',
+          onPressed: () {
+            showQuranPlaybackModesSheet(
+              context,
+              targetAyah: currentAyah,
+              palette: palette,
+            );
+          },
+        ),
+
+        const SizedBox(width: 2),
 
         // Expand Button (arrow up)
         IconButton(
@@ -276,6 +306,22 @@ class MushafAudioBar extends ConsumerWidget {
             ),
             const SizedBox(width: 4),
 
+            // Playback Modes button (4 modes)
+            IconButton(
+              icon: const Icon(Icons.playlist_play_rounded, size: 21, color: AppColors.gold),
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+              tooltip: 'خيارات الاستماع والتلاوة',
+              onPressed: () {
+                showQuranPlaybackModesSheet(
+                  context,
+                  targetAyah: currentAyah,
+                  palette: palette,
+                );
+              },
+            ),
+            const SizedBox(width: 2),
+
             // Download for offline button
             IconButton(
               icon: const Icon(Icons.download_for_offline_outlined, size: 20, color: AppColors.gold),
@@ -286,6 +332,7 @@ class MushafAudioBar extends ConsumerWidget {
                 showDialog(
                   context: context,
                   useRootNavigator: true,
+                  barrierColor: Colors.black.withValues(alpha: 0.65),
                   builder: (ctx) => SurahDownloadDialog(
                     surahNumber: currentAyah.surahNumber,
                     surahName: currentAyah.surahName,
@@ -486,6 +533,7 @@ class MushafAudioBar extends ConsumerWidget {
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,
+      barrierColor: Colors.black.withValues(alpha: 0.65),
       backgroundColor: sheetBg,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
       builder: (ctx) {
