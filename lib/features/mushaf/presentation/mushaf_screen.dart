@@ -20,6 +20,7 @@ import 'widgets/ayah_action_sheet.dart';
 import 'widgets/mushaf_audio_bar.dart';
 import 'widgets/mushaf_picker_sheets.dart';
 import 'widgets/mushaf_search_dialog.dart';
+import 'widgets/mushaf_wahy_widgets.dart';
 
 enum MaskingMode { normal, firstWord, fullyMasked }
 
@@ -53,6 +54,8 @@ class _MushafScreenState extends ConsumerState<MushafScreen> {
   MaskingMode _maskingMode = MaskingMode.normal;
   final Set<int> _revealedAyahs = {};
   String? _highlightedAyahKey;
+  Ayah? _selectedAyah;
+  List<Ayah> _selectedPageAyahs = const [];
   Timer? _autoHideTimer;
   double _lockedTopPadding = 0;
   double _lockedBottomPadding = 0;
@@ -117,6 +120,13 @@ class _MushafScreenState extends ConsumerState<MushafScreen> {
   }
 
   void _toggleBars() {
+    if (_selectedAyah != null) {
+      setState(() {
+        _selectedAyah = null;
+        _highlightedAyahKey = null;
+      });
+      return;
+    }
     _setBarsVisible(ref.read(mushafFullscreenProvider));
   }
 
@@ -208,7 +218,9 @@ class _MushafScreenState extends ConsumerState<MushafScreen> {
     final fontSize = ref.watch(quranFontSizeProvider);
     final tajweedColorsEnabled = ref.watch(tajweedColorsEnabledProvider);
     final isFullscreen = ref.watch(mushafFullscreenProvider);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final paperTheme = ref.watch(mushafPaperThemeProvider);
+    final palette = MushafPaperPalette.of(paperTheme);
+    final isDark = palette.isDark;
 
     // Auto-flip Mushaf page smoothly if audio recitation moves to another page
     ref.listen<QuranAudioState>(quranAudioProvider, (prev, next) {
@@ -243,7 +255,7 @@ class _MushafScreenState extends ConsumerState<MushafScreen> {
 
     final isBarsVisible = !isFullscreen;
     final showMiniAudioPill = !isBarsVisible && audioState.currentAyah != null;
-    final pageBg = isDark ? const Color(0xFF101B16) : const Color(0xFFF6F1E2);
+    final pageBg = palette.background;
     final topSafe = math.max(_lockedTopPadding, 6.0);
     final bottomSafe = math.max(_lockedBottomPadding, 4.0);
 
@@ -268,6 +280,7 @@ class _MushafScreenState extends ConsumerState<MushafScreen> {
                       setState(() {
                         _currentPage = newPage;
                         _revealedAyahs.clear();
+                        _selectedAyah = null;
                       });
                       ref.read(userProgressProvider.notifier).recordPageRead(newPage);
                       if (!ref.read(mushafFullscreenProvider)) {
@@ -280,6 +293,7 @@ class _MushafScreenState extends ConsumerState<MushafScreen> {
                         key: ValueKey('page_$pageNum'),
                         pageNumber: pageNum,
                         isDark: isDark,
+                        palette: palette,
                         isFullscreen: false,
                         fontSize: fontSize,
                         tajweedColorsEnabled: tajweedColorsEnabled,
@@ -317,10 +331,12 @@ class _MushafScreenState extends ConsumerState<MushafScreen> {
                         },
                         onAyahTap: (ayah, ayahs) {
                           _cancelAutoHide();
+                          HapticFeedback.selectionClick();
                           setState(() {
                             _highlightedAyahKey = '${ayah.surahNumber}:${ayah.numberInSurah}';
+                            _selectedAyah = ayah;
+                            _selectedPageAyahs = ayahs;
                           });
-                          _showAyahActionSheet(ayah, ayahs);
                         },
                       );
                     },
@@ -375,9 +391,46 @@ class _MushafScreenState extends ConsumerState<MushafScreen> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         const MushafAudioBar(),
-                        _buildFloatingRecitePagePill(audioState, isDark),
+                        if (_selectedAyah == null)
+                          _buildFloatingRecitePagePill(audioState, isDark),
                       ],
                     ),
+                  ),
+                ),
+              ),
+            ),
+
+            // 3b. Compact Wahy Ayah Quick Action Bar (when an Ayah is selected)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: isBarsVisible ? bottomSafe + 82 : bottomSafe + 6,
+              child: IgnorePointer(
+                ignoring: _selectedAyah == null,
+                child: AnimatedSlide(
+                  offset: _selectedAyah != null ? Offset.zero : const Offset(0, 1.25),
+                  duration: const Duration(milliseconds: 220),
+                  curve: Curves.easeOutCubic,
+                  child: AnimatedOpacity(
+                    opacity: _selectedAyah != null ? 1.0 : 0.0,
+                    duration: const Duration(milliseconds: 200),
+                    child: _selectedAyah == null
+                        ? const SizedBox.shrink()
+                        : WahyAyahQuickBar(
+                            ayah: _selectedAyah!,
+                            pageAyahs: _selectedPageAyahs,
+                            palette: palette,
+                            onClose: () => setState(() {
+                              _selectedAyah = null;
+                              _highlightedAyahKey = null;
+                            }),
+                            onOpenFullDetails: () {
+                              final ayah = _selectedAyah!;
+                              final ayahs = _selectedPageAyahs;
+                              setState(() => _selectedAyah = null);
+                              _showAyahActionSheet(ayah, ayahs);
+                            },
+                          ),
                   ),
                 ),
               ),
@@ -455,6 +508,17 @@ class _MushafScreenState extends ConsumerState<MushafScreen> {
                 ),
               ),
             ),
+          ),
+          IconButton(
+            tooltip: 'مظهر ورق المصحف (4 ثيمات)',
+            constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            color: AppColors.goldLight,
+            icon: const Icon(Icons.auto_stories_outlined, size: 20),
+            onPressed: () {
+              _cancelAutoHide();
+              showMushafPaperThemeSheet(context);
+            },
           ),
           IconButton(
             tooltip: 'وضع القراءة الكامل',
@@ -997,6 +1061,7 @@ class _MushafScreenState extends ConsumerState<MushafScreen> {
 class _MushafPageItem extends ConsumerStatefulWidget {
   final int pageNumber;
   final bool isDark;
+  final MushafPaperPalette palette;
   final bool isFullscreen;
   final double fontSize;
   final bool tajweedColorsEnabled;
@@ -1014,6 +1079,7 @@ class _MushafPageItem extends ConsumerStatefulWidget {
     super.key,
     required this.pageNumber,
     required this.isDark,
+    required this.palette,
     this.isFullscreen = false,
     required this.fontSize,
     required this.tajweedColorsEnabled,
@@ -1123,39 +1189,20 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
         final useScrollFallback = pageLines.isEmpty || widget.fontSize >= 28.0;
 
         return Container(
-          color: widget.isDark ? const Color(0xFF101B16) : const Color(0xFFF6F1E2),
+          color: widget.palette.background,
           child: ResponsiveContainer(
             maxWidth: 640,
             applyAdaptiveHorizontalPadding: false,
             child: Column(
               children: [
-              // Slim Top Header (Surah / Juz)
+              // Quiet Wahy-style Top Margin (Surah on right, Juz & Hizb on left)
               _buildPageHeader(pageData, widget.isDark),
 
-              // Double-bordered Mushaf Page Paper filling remaining screen height & width
+              // Edge-to-Edge Clean Paper Surface (no heavy cards or double borders)
               Expanded(
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(5, 1, 5, 1),
-                  child: Container(
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: AppColors.gold.withValues(alpha: 0.55),
-                        width: 1.2,
-                      ),
-                    ),
-                    padding: const EdgeInsets.all(2.5),
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: widget.isDark ? const Color(0xFF16221C) : const Color(0xFFFFFDF5),
-                        borderRadius: BorderRadius.circular(7.5),
-                        border: Border.all(
-                          color: AppColors.gold.withValues(alpha: 0.35),
-                          width: 0.9,
-                        ),
-                      ),
-                      padding: const EdgeInsets.fromLTRB(9, 5, 9, 5),
-                      child: useScrollFallback
+                  padding: const EdgeInsets.fromLTRB(14, 4, 14, 2),
+                  child: useScrollFallback
                           ? LayoutBuilder(
                               builder: (context, constraints) => SingleChildScrollView(
                                 child: ConstrainedBox(
@@ -1182,8 +1229,6 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
                                 audioState: widget.audioState,
                               ),
                             ),
-                    ),
-                  ),
                 ),
               ),
 
@@ -1327,7 +1372,7 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
     }
     final pageScale = widestLine > maxWidth ? (maxWidth * 0.985 / widestLine) : 1.0;
     final baseFontSize = rawBaseFontSize * pageScale;
-    final defaultColor = isDark ? AppColors.textLight : const Color(0xFF1B160F);
+    final defaultColor = widget.palette.textColor;
 
     Widget buildSlot(int ln) {
       if (combinedSurahBasmalahAt.containsKey(ln)) {
@@ -1422,9 +1467,9 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
           }
         }
 
-        final highlightBg = (isPlaying || isHighlighted)
-            ? AppColors.gold.withValues(alpha: isPlaying ? 0.24 : 0.14)
-            : null;
+        final highlightBg = isPlaying
+            ? widget.palette.playingHighlight
+            : (isHighlighted ? widget.palette.selectionHighlight : null);
 
         Widget child;
         if (token.isEndMarker) {
@@ -1514,6 +1559,7 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
           GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: handleTap,
+            onLongPress: handleTap,
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 2),
               child: child,
@@ -1574,16 +1620,19 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
   }
 
   Widget _buildCompactSurahBanner(String surahName, bool isDark, double availableHeight) {
-    return MushafCompactSurahBanner(
+    return WahySurahHeaderOrnament(
       surahName: surahName,
-      isDark: isDark,
+      palette: widget.palette,
       availableHeight: availableHeight,
     );
   }
 
   Widget _buildPageHeader(MushafPageData page, bool isDark) {
+    final p = widget.palette;
     String surahTitle = 'سورة ${page.primarySurahName}';
     final int activeSurahNumber = page.ayahs.isNotEmpty ? page.ayahs.first.surahNumber : 1;
+    final int hizbQuarter = page.ayahs.isNotEmpty ? page.ayahs.first.hizbQuarter : 1;
+    final int hizbNumber = (((hizbQuarter - 1).clamp(0, 239)) ~/ 4) + 1;
     if (page.ayahs.isNotEmpty) {
       final firstSurah = page.ayahs.first.surahName;
       final lastSurah = page.ayahs.last.surahName;
@@ -1592,38 +1641,100 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
       }
     }
 
-    return MushafHeaderBar(
-      surahTitle: surahTitle,
-      juzNumber: page.juzNumber,
-      isDark: isDark,
-      isFullscreen: widget.isFullscreen,
-      onShowMenus: widget.onShowMenus,
-      onSurahTap: widget.onSurahTap != null ? () => widget.onSurahTap!(activeSurahNumber) : null,
-      onJuzTap: widget.onJuzTap != null ? () => widget.onJuzTap!(page.juzNumber) : null,
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 2),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              // Right (RTL start): Quiet Surah name
+              Flexible(
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: widget.onSurahTap != null
+                      ? () => widget.onSurahTap!(activeSurahNumber)
+                      : null,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                    child: Text(
+                      surahTitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: 'Amiri',
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.bold,
+                        color: p.subtleText,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              // Left (RTL end): Quiet Juz & Hizb
+              InkWell(
+                borderRadius: BorderRadius.circular(8),
+                onTap: widget.onJuzTap != null
+                    ? () => widget.onJuzTap!(page.juzNumber)
+                    : null,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                  child: Text(
+                    'الجزء ${page.juzNumber} • الحزب $hizbNumber',
+                    style: TextStyle(
+                      fontFamily: 'Cairo',
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: p.subtleText,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 2),
+          Divider(
+            height: 1,
+            thickness: 0.6,
+            color: p.ornamentColor.withValues(alpha: 0.22),
+          ),
+        ],
+      ),
     );
   }
 
   Widget _buildPageFooter(MushafPageData page, bool isDark) {
+    final p = widget.palette;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
-      child: Center(
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 1.5),
-          decoration: BoxDecoration(
-            color: AppColors.gold.withValues(alpha: isDark ? 0.12 : 0.08),
-            border: Border.all(color: AppColors.gold.withValues(alpha: 0.6), width: 0.9),
-            borderRadius: BorderRadius.circular(12),
+      padding: const EdgeInsets.fromLTRB(16, 2, 16, 4),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Container(
+            width: 24,
+            height: 0.7,
+            color: p.ornamentColor.withValues(alpha: 0.35),
           ),
-          child: Text(
-            '${page.pageNumber}',
-            style: TextStyle(
-              fontFamily: 'Cairo',
-              fontSize: 11.5,
-              fontWeight: FontWeight.bold,
-              color: isDark ? AppColors.goldLight : AppColors.gold,
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            child: Text(
+              '${page.pageNumber}',
+              style: TextStyle(
+                fontFamily: 'Cairo',
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: p.subtleText,
+              ),
             ),
           ),
-        ),
+          Container(
+            width: 24,
+            height: 0.7,
+            color: p.ornamentColor.withValues(alpha: 0.35),
+          ),
+        ],
       ),
     );
   }
@@ -1813,28 +1924,14 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
   }
 
   Widget _buildSurahBanner(String surahName, bool isDark) {
-    return Container(
-      margin: const EdgeInsets.symmetric(vertical: 6),
-      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
-      decoration: BoxDecoration(
-        color: AppColors.gold.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppColors.gold, width: 1.3),
-      ),
-      child: Center(
-        child: Text(
-          'سُورَةُ $surahName',
-          textHeightBehavior: const TextHeightBehavior(
-            applyHeightToFirstAscent: true,
-            applyHeightToLastDescent: true,
-          ),
-          style: TextStyle(
-            fontFamily: 'Amiri',
-            fontSize: 18,
-            fontWeight: FontWeight.bold,
-            color: AppColors.adaptiveHeading(isDark),
-            height: 1.5,
-          ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: SizedBox(
+        height: 44,
+        child: WahySurahHeaderOrnament(
+          surahName: surahName,
+          palette: widget.palette,
+          availableHeight: 44,
         ),
       ),
     );
