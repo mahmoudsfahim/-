@@ -294,13 +294,6 @@ class _MushafScreenState extends ConsumerState<MushafScreen> {
                 revealedAyahs: _revealedAyahs,
                 highlightedAyahKey: _highlightedAyahKey,
                 onShowMenus: () => ref.read(mushafFullscreenProvider.notifier).state = false,
-                onToggleFullscreen: () => ref.read(mushafFullscreenProvider.notifier).state = !isFullscreen,
-                onResumeListening: (targetPage) async {
-                  await ref.read(quranAudioProvider.notifier).resumeLastListening();
-                  if (mounted && targetPage != _currentPage) {
-                    _goToPage(targetPage, animate: true);
-                  }
-                },
                 onSurahTap: (activeSurahNum) => showSurahPickerSheet(
                   context: context,
                   surahs: quranData.surahs,
@@ -333,15 +326,11 @@ class _MushafScreenState extends ConsumerState<MushafScreen> {
           ),
 
           // Floating Bottom Audio Player Bar (hidden by default until user triggers playback)
-          Positioned(
+          const Positioned(
             left: 0,
             right: 0,
             bottom: 0,
-            child: MushafAudioBar(
-              isFullscreen: isFullscreen,
-              onToggleFullscreen: () =>
-                  ref.read(mushafFullscreenProvider.notifier).state = !isFullscreen,
-            ),
+            child: MushafAudioBar(),
           ),
         ],
       ),
@@ -701,8 +690,6 @@ class _MushafPageItem extends ConsumerStatefulWidget {
   final Set<int> revealedAyahs;
   final String? highlightedAyahKey;
   final VoidCallback? onShowMenus;
-  final VoidCallback? onToggleFullscreen;
-  final Future<void> Function(int pageNumber)? onResumeListening;
   final ValueChanged<int>? onSurahTap;
   final ValueChanged<int>? onJuzTap;
   final Function(int) onRevealAyah;
@@ -720,8 +707,6 @@ class _MushafPageItem extends ConsumerStatefulWidget {
     required this.revealedAyahs,
     this.highlightedAyahKey,
     this.onShowMenus,
-    this.onToggleFullscreen,
-    this.onResumeListening,
     this.onSurahTap,
     this.onJuzTap,
     required this.onRevealAyah,
@@ -822,97 +807,82 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
         // only when user selects extra-large accessibility font (> 27pt) or lines data unavailable.
         final useScrollFallback = pageLines.isEmpty || widget.fontSize >= 28.0;
 
-        final screenWidth = MediaQuery.sizeOf(context).width;
-        final paperOuterHorizontal = screenWidth >= 600 ? 18.0 : 4.0;
-        final hasActiveAudio = widget.audioState.currentAyah != null;
-
         return Container(
           color: widget.isDark ? const Color(0xFF101B16) : const Color(0xFFF6F1E2),
           child: ResponsiveContainer(
-            maxWidth: 620,
+            maxWidth: 640,
             applyAdaptiveHorizontalPadding: false,
             child: Column(
               children: [
               // Slim Top Header (Surah / Juz)
               _buildPageHeader(pageData, widget.isDark),
 
-              // Double-bordered Mushaf Page Paper with comfortable breathing margins
-              // (Double-tap toggles Calm Focus / Fullscreen Reading Mode)
+              // Double-bordered Mushaf Page Paper filling remaining screen height & width
               Expanded(
-                child: GestureDetector(
-                  behavior: HitTestBehavior.translucent,
-                  onDoubleTap: widget.onToggleFullscreen,
-                  child: Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      paperOuterHorizontal,
-                      widget.isFullscreen ? 4 : 2,
-                      paperOuterHorizontal,
-                      widget.isFullscreen ? 6 : 2,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(5, 1, 5, 1),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: AppColors.gold.withValues(alpha: 0.55),
+                        width: 1.2,
+                      ),
                     ),
+                    padding: const EdgeInsets.all(2.5),
                     child: Container(
                       decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(12),
+                        color: widget.isDark ? const Color(0xFF16221C) : const Color(0xFFFFFDF5),
+                        borderRadius: BorderRadius.circular(7.5),
                         border: Border.all(
-                          color: AppColors.gold.withValues(alpha: 0.55),
-                          width: 1.2,
+                          color: AppColors.gold.withValues(alpha: 0.35),
+                          width: 0.9,
                         ),
                       ),
-                      padding: const EdgeInsets.all(2.5),
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: widget.isDark ? const Color(0xFF16221C) : const Color(0xFFFFFDF5),
-                          borderRadius: BorderRadius.circular(9),
-                          border: Border.all(
-                            color: AppColors.gold.withValues(alpha: 0.35),
-                            width: 0.9,
-                          ),
-                        ),
-                        padding: EdgeInsets.fromLTRB(screenWidth >= 600 ? 12 : 7, 5, screenWidth >= 600 ? 12 : 7, 5),
-                        child: useScrollFallback
-                            ? LayoutBuilder(
-                                builder: (context, constraints) => SingleChildScrollView(
-                                  child: ConstrainedBox(
-                                    constraints: BoxConstraints(minHeight: constraints.maxHeight),
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                                      children: _buildSurahHeadersAndText(
-                                        pageData,
-                                        widget.isDark,
-                                        widget.fontSize,
-                                        widget.audioState,
-                                      ),
+                      padding: const EdgeInsets.fromLTRB(9, 5, 9, 5),
+                      child: useScrollFallback
+                          ? LayoutBuilder(
+                              builder: (context, constraints) => SingleChildScrollView(
+                                child: ConstrainedBox(
+                                  constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                                    children: _buildSurahHeadersAndText(
+                                      pageData,
+                                      widget.isDark,
+                                      widget.fontSize,
+                                      widget.audioState,
                                     ),
                                   ),
                                 ),
-                              )
-                            : LayoutBuilder(
-                                builder: (context, constraints) => _buildMadinah15LinePage(
-                                  pageData: pageData,
-                                  pageLines: pageLines,
-                                  maxWidth: constraints.maxWidth.clamp(120.0, double.infinity),
-                                  maxHeight: constraints.maxHeight,
-                                  isDark: widget.isDark,
-                                  audioState: widget.audioState,
-                                ),
                               ),
-                      ),
+                            )
+                          : LayoutBuilder(
+                              builder: (context, constraints) => _buildMadinah15LinePage(
+                                pageData: pageData,
+                                pageLines: pageLines,
+                                maxWidth: constraints.maxWidth,
+                                maxHeight: constraints.maxHeight,
+                                isDark: widget.isDark,
+                                audioState: widget.audioState,
+                              ),
+                            ),
                     ),
                   ),
                 ),
               ),
 
-              // Slim Bottom Footer (hidden when active audio player is open or in focus mode)
-              if (!hasActiveAudio && !widget.isFullscreen)
-                _buildPageFooter(pageData, widget.isDark),
+              // Slim Bottom Footer
+              _buildPageFooter(pageData, widget.isDark),
               // Dynamic clearance for floating audio bar when open
               Consumer(
                 builder: (context, ref, _) {
                   final audioState = ref.watch(quranAudioProvider);
                   final isExpanded = ref.watch(mushafAudioExpandedProvider);
                   if (audioState.currentAyah == null) {
-                    return SizedBox(height: widget.isFullscreen ? 4 : 1);
+                    return const SizedBox(height: 1);
                   }
-                  return SizedBox(height: isExpanded ? 128 : 62);
+                  return SizedBox(height: isExpanded ? 145 : 78);
                 },
               ),
               ],
@@ -1005,51 +975,7 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
     final slotHeight = (maxHeight * 10 / (totalFlex > 0 ? totalFlex : 150)).clamp(18.0, 72.0);
     // Slight subtle scaling allowance from Settings font size while staying inside 15-line frame
     final sizeFactor = (widget.fontSize / 20.5).clamp(0.88, 1.08);
-    final rawBaseFontSize = (slotHeight * 0.56 * sizeFactor).clamp(13.0, 26.0);
-
-    // Uniform page-wide font scale: measure the natural width of every text line at the
-    // raw size, then shrink ALL lines by the same factor. This prevents individual long
-    // lines from being squeezed by their own FittedBox (tiny text next to large text).
-    final textScaler = MediaQuery.textScalerOf(context);
-    double measureText(String text, TextStyle style) {
-      final tp = TextPainter(
-        text: TextSpan(text: text, style: style),
-        textDirection: TextDirection.rtl,
-        textScaler: textScaler,
-        maxLines: 1,
-      )..layout();
-      final w = tp.width;
-      tp.dispose();
-      return w;
-    }
-
-    final wordMeasureStyle = TextStyle(fontFamily: 'UthmanicHafs', fontSize: rawBaseFontSize, height: 1.05);
-    final markerMeasureStyle = TextStyle(
-      fontFamily: 'Amiri',
-      fontSize: (rawBaseFontSize * 0.58).clamp(10.0, 15.0),
-      fontWeight: FontWeight.bold,
-      height: 1.1,
-    );
-    final markerExtra = 2 * (rawBaseFontSize * 0.26).clamp(4.0, 7.0) + 2;
-    double widestLine = 0;
-    for (final ln in activeLines) {
-      if (surahBannerAt.containsKey(ln) ||
-          basmalahAt.contains(ln) ||
-          combinedSurahBasmalahAt.containsKey(ln)) {
-        continue;
-      }
-      final lineTokens = pageLines[ln];
-      if (lineTokens == null || lineTokens.isEmpty) continue;
-      double w = (lineTokens.length - 1) * rawBaseFontSize * 0.28;
-      for (final t in lineTokens) {
-        w += t.isEndMarker
-            ? measureText(t.text, markerMeasureStyle) + markerExtra
-            : measureText(t.text, wordMeasureStyle);
-      }
-      if (w > widestLine) widestLine = w;
-    }
-    final pageScale = widestLine > maxWidth ? (maxWidth * 0.98 / widestLine) : 1.0;
-    final baseFontSize = rawBaseFontSize * pageScale;
+    final baseFontSize = (slotHeight * 0.56 * sizeFactor).clamp(13.0, 26.0);
     final defaultColor = isDark ? AppColors.textLight : const Color(0xFF1B160F);
 
     Widget buildSlot(int ln) {
@@ -1328,10 +1254,8 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
 
   Widget _buildPageFooter(MushafPageData page, bool isDark) {
     final actionColor = AppColors.adaptiveHeading(isDark);
-    final saved = widget.audioState.savedProgress;
-
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 3),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
@@ -1351,7 +1275,7 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
             },
             icon: Icon(Icons.play_circle_outline, size: 16, color: actionColor),
             label: Text(
-              'تلاوة الصفحة',
+              'تلاوة الصفحة كاملة',
               style: TextStyle(
                 fontFamily: 'Cairo',
                 fontSize: 11,
@@ -1360,58 +1284,6 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
               ),
             ),
           ),
-          if (saved != null)
-            Flexible(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6),
-                child: Material(
-                  color: AppColors.gold.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(14),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(14),
-                    onTap: () => widget.onResumeListening?.call(saved.pageNumber),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: AppColors.gold.withValues(alpha: 0.45), width: 0.8),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(Icons.play_arrow_rounded, size: 15, color: AppColors.gold),
-                          const SizedBox(width: 2),
-                          Flexible(
-                            child: Text(
-                              'متابعة ${saved.surahName} (${saved.ayahInSurah})',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontFamily: 'Cairo',
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.bold,
-                                color: actionColor,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 4),
-                          GestureDetector(
-                            onTap: () => ref
-                                .read(quranAudioProvider.notifier)
-                                .clearSavedListeningProgress(),
-                            child: Icon(
-                              Icons.close_rounded,
-                              size: 13,
-                              color: actionColor.withValues(alpha: 0.7),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
             decoration: BoxDecoration(

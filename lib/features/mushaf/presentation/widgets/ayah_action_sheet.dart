@@ -59,12 +59,7 @@ class _AyahActionSheetState extends ConsumerState<AyahActionSheet> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final tajweedColorsEnabled = ref.watch(tajweedColorsEnabledProvider);
-    final audioState = ref.watch(quranAudioProvider);
     final audioNotifier = ref.read(quranAudioProvider.notifier);
-    final savedProgress = audioState.savedProgress;
-    final hasResumeForThisSurah = savedProgress != null &&
-        savedProgress.surahNumber == widget.ayah.surahNumber &&
-        savedProgress.ayahInSurah > 1;
     final tajweedSpots = (widget.ayah.tajweed != null && widget.ayah.tajweed!.isNotEmpty)
         ? TajweedParser.extractWordRules(widget.ayah.tajweed!)
         : const <ExtractedTajweedSpot>[];
@@ -230,134 +225,25 @@ class _AyahActionSheetState extends ConsumerState<AyahActionSheet> {
                 ],
               ),
               const SizedBox(height: 10),
-              if (hasResumeForThisSurah) ...[
-                SizedBox(
-                  width: double.infinity,
-                  child: VibrantGradientButton.goldOutline(
-                    label: 'متابعة سورة ${widget.ayah.surahName} من آية ${savedProgress.ayahInSurah}',
-                    icon: Icons.play_circle_outline_rounded,
-                    iconSize: 22,
-                    borderRadius: 12,
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-                    onPressed: () async {
-                      final repo = ref.read(quranRepositoryProvider);
-                      final surahNumber = widget.ayah.surahNumber;
-                      final targetAyahNum = savedProgress.ayahInSurah;
-                      Navigator.pop(context);
-                      final surahAyahs = await repo.getSurahAyahs(surahNumber);
-                      if (surahAyahs.isNotEmpty) {
-                        final target = surahAyahs
-                                .where((a) => a.numberInSurah == targetAyahNum)
-                                .firstOrNull ??
-                            surahAyahs.first;
-                        await audioNotifier.playSurah(surahAyahs, startAyah: target);
-                      }
-                    },
-                  ),
+              SizedBox(
+                width: double.infinity,
+                child: VibrantGradientButton.goldOutline(
+                  label: 'السورة كاملة (سورة ${widget.ayah.surahName})',
+                  icon: Icons.playlist_play_rounded,
+                  iconSize: 22,
+                  borderRadius: 12,
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                  onPressed: () async {
+                    final repo = ref.read(quranRepositoryProvider);
+                    final surahNumber = widget.ayah.surahNumber;
+                    Navigator.pop(context);
+                    final surahAyahs = await repo.getSurahAyahs(surahNumber);
+                    if (surahAyahs.isNotEmpty) {
+                      await audioNotifier.playSurah(surahAyahs);
+                    }
+                  },
                 ),
-                const SizedBox(height: 6),
-                Row(
-                  children: [
-                    if (widget.ayah.numberInSurah > 1 &&
-                        widget.ayah.numberInSurah != savedProgress.ayahInSurah)
-                      Expanded(
-                        child: TextButton.icon(
-                          onPressed: () async {
-                            final repo = ref.read(quranRepositoryProvider);
-                            final startAyah = widget.ayah;
-                            Navigator.pop(context);
-                            final surahAyahs = await repo.getSurahAyahs(startAyah.surahNumber);
-                            if (surahAyahs.isNotEmpty) {
-                              await audioNotifier.playSurah(surahAyahs, startAyah: startAyah);
-                            }
-                          },
-                          icon: const Icon(Icons.playlist_play_rounded, size: 18),
-                          label: Text(
-                            'من آية ${widget.ayah.numberInSurah}',
-                            style: const TextStyle(fontFamily: 'Cairo', fontSize: 12, fontWeight: FontWeight.w600),
-                          ),
-                        ),
-                      ),
-                    Expanded(
-                      child: TextButton.icon(
-                        onPressed: () async {
-                          final repo = ref.read(quranRepositoryProvider);
-                          final surahNumber = widget.ayah.surahNumber;
-                          Navigator.pop(context);
-                          final surahAyahs = await repo.getSurahAyahs(surahNumber);
-                          if (surahAyahs.isNotEmpty) {
-                            await audioNotifier.playSurah(surahAyahs);
-                          }
-                        },
-                        icon: const Icon(Icons.replay_rounded, size: 17),
-                        label: const Text(
-                          'السورة من الأول',
-                          style: TextStyle(fontFamily: 'Cairo', fontSize: 12, fontWeight: FontWeight.w600),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ] else if (widget.ayah.numberInSurah > 1) ...[
-                SizedBox(
-                  width: double.infinity,
-                  child: VibrantGradientButton.goldOutline(
-                    label: 'استكمال سورة ${widget.ayah.surahName} من آية ${widget.ayah.numberInSurah}',
-                    icon: Icons.playlist_play_rounded,
-                    iconSize: 22,
-                    borderRadius: 12,
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-                    onPressed: () async {
-                      final repo = ref.read(quranRepositoryProvider);
-                      final startAyah = widget.ayah;
-                      Navigator.pop(context);
-                      final surahAyahs = await repo.getSurahAyahs(startAyah.surahNumber);
-                      if (surahAyahs.isNotEmpty) {
-                        await audioNotifier.playSurah(surahAyahs, startAyah: startAyah);
-                      }
-                    },
-                  ),
-                ),
-                Align(
-                  alignment: AlignmentDirectional.centerEnd,
-                  child: TextButton.icon(
-                    onPressed: () async {
-                      final repo = ref.read(quranRepositoryProvider);
-                      final surahNumber = widget.ayah.surahNumber;
-                      Navigator.pop(context);
-                      final surahAyahs = await repo.getSurahAyahs(surahNumber);
-                      if (surahAyahs.isNotEmpty) {
-                        await audioNotifier.playSurah(surahAyahs);
-                      }
-                    },
-                    icon: const Icon(Icons.replay_rounded, size: 17),
-                    label: const Text(
-                      'بدء السورة من الأول',
-                      style: TextStyle(fontFamily: 'Cairo', fontSize: 12, fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                ),
-              ] else ...[
-                SizedBox(
-                  width: double.infinity,
-                  child: VibrantGradientButton.goldOutline(
-                    label: 'السورة كاملة (سورة ${widget.ayah.surahName})',
-                    icon: Icons.playlist_play_rounded,
-                    iconSize: 22,
-                    borderRadius: 12,
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-                    onPressed: () async {
-                      final repo = ref.read(quranRepositoryProvider);
-                      final surahNumber = widget.ayah.surahNumber;
-                      Navigator.pop(context);
-                      final surahAyahs = await repo.getSurahAyahs(surahNumber);
-                      if (surahAyahs.isNotEmpty) {
-                        await audioNotifier.playSurah(surahAyahs);
-                      }
-                    },
-                  ),
-                ),
-              ],
+              ),
               const SizedBox(height: 16),
 
               // Secondary Actions
