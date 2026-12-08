@@ -355,8 +355,7 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
                   ),
                 ),
 
-                if (info.releaseNotes.isNotEmpty &&
-                    _phase == _DialogPhase.prompt) ...[
+                if (_phase == _DialogPhase.prompt) ...[
                   const SizedBox(height: 12),
                   Text(
                     'ما الجديد في هذا التحديث:',
@@ -368,29 +367,83 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
                     ),
                   ),
                   const SizedBox(height: 6),
-                  Container(
-                    constraints: const BoxConstraints(maxHeight: 150),
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: isDark
-                          ? Colors.black.withValues(alpha: 0.22)
-                          : Colors.white.withValues(alpha: 0.8),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: AppColors.adaptiveBorder(isDark),
-                      ),
-                    ),
-                    child: SingleChildScrollView(
-                      child: Text(
-                        info.releaseNotes,
-                        style: TextStyle(
-                          fontFamily: 'Cairo',
-                          fontSize: 12,
-                          height: 1.55,
-                          color: AppColors.adaptivePrimaryText(isDark),
+                  Builder(
+                    builder: (context) {
+                      final noteLines =
+                          AppUpdateService.parseReleaseNotes(info.releaseNotes);
+                      return Container(
+                        width: double.infinity,
+                        constraints: const BoxConstraints(maxHeight: 165),
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: isDark
+                              ? Colors.black.withValues(alpha: 0.22)
+                              : Colors.white.withValues(alpha: 0.85),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: AppColors.adaptiveBorder(isDark),
+                          ),
                         ),
-                      ),
-                    ),
+                        child: Directionality(
+                          textDirection: TextDirection.rtl,
+                          child: SingleChildScrollView(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: noteLines.map((item) {
+                                if (item.isHeading) {
+                                  return Padding(
+                                    padding: const EdgeInsets.only(top: 4, bottom: 4),
+                                    child: Text(
+                                      item.text,
+                                      textAlign: TextAlign.right,
+                                      style: TextStyle(
+                                        fontFamily: 'Cairo',
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.bold,
+                                        color: isDark
+                                            ? AppColors.gold
+                                            : AppColors.emerald,
+                                      ),
+                                    ),
+                                  );
+                                }
+                                return Padding(
+                                  padding: const EdgeInsets.only(bottom: 5),
+                                  child: Row(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Padding(
+                                        padding: const EdgeInsets.only(top: 7, left: 8),
+                                        child: Container(
+                                          width: 5.5,
+                                          height: 5.5,
+                                          decoration: const BoxDecoration(
+                                            shape: BoxShape.circle,
+                                            color: AppColors.gold,
+                                          ),
+                                        ),
+                                      ),
+                                      Expanded(
+                                        child: Text(
+                                          item.text,
+                                          textAlign: TextAlign.right,
+                                          style: TextStyle(
+                                            fontFamily: 'Cairo',
+                                            fontSize: 12,
+                                            height: 1.55,
+                                            color: AppColors.adaptivePrimaryText(isDark),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              }).toList(),
+                            ),
+                          ),
+                        ),
+                      );
+                    },
                   ),
                 ],
 

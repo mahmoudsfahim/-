@@ -15,6 +15,16 @@ enum UpdateCheckStatus {
   error,
 }
 
+class ReleaseNoteLine {
+  final String text;
+  final bool isHeading;
+
+  const ReleaseNoteLine({
+    required this.text,
+    this.isHeading = false,
+  });
+}
+
 class AppUpdateInfo {
   final String currentVersion;
   final String latestVersion;
@@ -175,6 +185,75 @@ class AppUpdateService {
 
   static bool isVersionNewer(String candidateTag, String currentVersion) {
     return compareVersions(candidateTag, currentVersion) > 0;
+  }
+
+  static const String defaultReleaseNotes =
+      'تحسينات عامة في الأداء وإصلاح بعض الأخطاء لتجربة قراءة أفضل.';
+
+  static final RegExp _compareUrlRe = RegExp(
+    r'https?://github\.com/[^\s)]+/compare/[^\s)]+',
+    caseSensitive: false,
+  );
+  static final RegExp _mdLinkRe = RegExp(r'\[([^\]]+)\]\((https?://[^\s)]+)\)');
+  static final RegExp _prSuffixRe = RegExp(
+    r'\s+by\s+@[\w-]+\s+in\s+https?://\S+\s*$',
+    caseSensitive: false,
+  );
+  static final RegExp _leadingBulletRe = RegExp(r'^\s*(?:[-*•]+|\d+[.)])\s+');
+  static final RegExp _leadingHeadingRe = RegExp(r'^\s*#{1,6}\s+');
+
+  /// ينقّي ملاحظات الإصدار القادمة من GitHub ويحوّلها إلى عناصر منظمة
+  /// مع إزالة روابط Full Changelog وعلامات الماركداون الخام.
+  static List<ReleaseNoteLine> parseReleaseNotes(String raw) {
+    if (raw.trim().isEmpty) {
+      return const [ReleaseNoteLine(text: defaultReleaseNotes)];
+    }
+
+    final items = <ReleaseNoteLine>[];
+    for (final rawLine in raw.split(RegExp(r'\r?\n'))) {
+      var line = rawLine.trim();
+      if (line.isEmpty) continue;
+
+      final lower = line.toLowerCase();
+      if (lower.contains('full changelog') || _compareUrlRe.hasMatch(line)) {
+        continue;
+      }
+
+      final isHeading = _leadingHeadingRe.hasMatch(line);
+      if (isHeading) {
+        line = line.replaceFirst(_leadingHeadingRe, '').trim();
+        if (line.toLowerCase() == "what's changed") continue;
+      } else {
+        line = line.replaceFirst(_leadingBulletRe, '').trim();
+      }
+
+      // Clean raw markdown syntax & auto-generated PR metadata
+      line = line.replaceAllMapped(_mdLinkRe, (m) => m.group(1) ?? '');
+      line = line.replaceFirst(_prSuffixRe, '');
+      line = line
+          .replaceAll('**', '')
+          .replaceAll('__', '')
+          .replaceAll('`', '')
+          .trim();
+
+      if (line.isEmpty || line == '-' || line == '*' || line == '---') {
+        continue;
+      }
+
+      items.add(ReleaseNoteLine(text: line, isHeading: isHeading));
+    }
+
+    if (items.isEmpty) {
+      return const [ReleaseNoteLine(text: defaultReleaseNotes)];
+    }
+    return items;
+  }
+
+  static String cleanReleaseNotes(String raw) {
+    final parsed = parseReleaseNotes(raw);
+    return parsed
+        .map((e) => e.isHeading ? e.text : '• ${e.text}')
+        .join('\n');
   }
 
   static String normalizeVersion(String raw) {

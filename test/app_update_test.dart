@@ -70,6 +70,34 @@ void main() {
         'https://example.com/app-release.apk',
       );
     });
+    test('cleans Full Changelog links and raw markdown from GitHub release notes', () {
+      const raw = '''
+## What's Changed
+## إضافات جديدة
+- **التقويم الهجري** (أم القرى) في الشاشة الرئيسية
+* تنبيه دخول `1 رجب` المبارك by @mahmoudsfahim in https://github.com/mahmoudsfahim/-/pull/12
+
+**Full Changelog**: https://github.com/mahmoudsfahim/-/compare/v1.0.12...v1.0.13
+''';
+      final parsed = AppUpdateService.parseReleaseNotes(raw);
+      expect(parsed.any((e) => e.text.contains('Full Changelog')), isFalse);
+      expect(parsed.any((e) => e.text.contains('github.com')), isFalse);
+      expect(parsed.any((e) => e.text.contains('**')), isFalse);
+      expect(parsed.any((e) => e.text.contains('`')), isFalse);
+      expect(parsed.first.isHeading, isTrue);
+      expect(parsed.first.text, 'إضافات جديدة');
+      expect(parsed.length, 3);
+    });
+
+    test('returns default Arabic message when release notes are empty or only Full Changelog', () {
+      const onlyLink = '**Full Changelog**: https://github.com/mahmoudsfahim/-/compare/v1.0.9...v1.0.10';
+      final parsed1 = AppUpdateService.parseReleaseNotes(onlyLink);
+      final parsed2 = AppUpdateService.parseReleaseNotes('   ');
+      expect(parsed1.length, 1);
+      expect(parsed1.first.text, AppUpdateService.defaultReleaseNotes);
+      expect(parsed2.length, 1);
+      expect(parsed2.first.text, AppUpdateService.defaultReleaseNotes);
+    });
   });
 
   group('AppUpdateService Check, Download & Install Flow', () {

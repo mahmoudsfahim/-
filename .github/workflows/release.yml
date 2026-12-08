@@ -61,11 +61,23 @@ jobs:
           flutter build apk --release --android-skip-build-dependency-validation --build-name="$TAG_VERSION" --build-number="${GITHUB_RUN_NUMBER}"
           flutter build apk --release --split-per-abi --android-skip-build-dependency-validation --build-name="$TAG_VERSION" --build-number="${GITHUB_RUN_NUMBER}"
 
+      - name: Prepare Arabic release notes
+        run: |
+          if [ -s .github/release_notes.md ]; then
+            cp .github/release_notes.md release_body.md
+          else
+            cat << 'EOF' > release_body.md
+          ## تحسينات وإصلاحات
+          - تحسينات عامة في الأداء وإصلاح بعض الأخطاء لتجربة قراءة أفضل.
+          EOF
+          fi
+
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          body_path: release_body.md
+          generate_release_notes: false
           files: |
             build/app/outputs/flutter-apk/app-release.apk
             build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk
             build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
-          generate_release_notes: true
