@@ -1954,6 +1954,7 @@ class _PracticeStudioScreenState extends ConsumerState<PracticeStudioScreen>
   void _showWordDetailSheet(EvaluatedWord word) {
     showModalBottomSheet(
       context: context,
+      useRootNavigator: true,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       builder: (ctx) {
         String statusText;
@@ -2151,6 +2152,7 @@ class _PracticeStudioScreenState extends ConsumerState<PracticeStudioScreen>
     final isDark = Theme.of(context).brightness == Brightness.dark;
     showModalBottomSheet(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       builder: (ctx) {

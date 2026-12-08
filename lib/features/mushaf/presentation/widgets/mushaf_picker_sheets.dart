@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../quran/domain/models/surah.dart';
 import '../../data/quran_repository.dart';
+import 'mushaf_wahy_widgets.dart';
 
 const Color _emeraldHighlight = Color(0xFF114232);
 
@@ -190,16 +191,21 @@ Future<void> showSurahPickerSheet({
   required int activeSurahNumber,
   required ValueChanged<Surah> onSelectSurah,
   bool isLoading = false,
+  MushafPaperPalette? palette,
 }) {
-  final isDark = Theme.of(context).brightness == Brightness.dark;
+  final isDark = palette?.isDark ?? (Theme.of(context).brightness == Brightness.dark);
   return showModalBottomSheet<void>(
     context: context,
+    useRootNavigator: true,
     isScrollControlled: true,
-    backgroundColor: isDark ? AppColors.bgDarkSlate : AppColors.bgCreamLight,
+    backgroundColor: palette?.surfaceBg ?? (isDark ? AppColors.bgDarkSlate : AppColors.bgCreamLight),
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
     ),
-    builder: (ctx) => Directionality(
+    builder: (ctx) {
+      final body = SafeArea(
+        top: false,
+      child: Directionality(
       textDirection: TextDirection.rtl,
       child: DraggableScrollableSheet(
         initialChildSize: 0.78,
@@ -233,6 +239,9 @@ Future<void> showSurahPickerSheet({
         },
       ),
     ),
+    );
+      return palette != null ? MushafSheetThemeScope(palette: palette, child: body) : body;
+    },
   );
 }
 
@@ -243,16 +252,21 @@ Future<void> showJuzPickerSheet({
   required int activeJuzNumber,
   required ValueChanged<Juz> onSelectJuz,
   bool isLoading = false,
+  MushafPaperPalette? palette,
 }) {
-  final isDark = Theme.of(context).brightness == Brightness.dark;
+  final isDark = palette?.isDark ?? (Theme.of(context).brightness == Brightness.dark);
   return showModalBottomSheet<void>(
     context: context,
+    useRootNavigator: true,
     isScrollControlled: true,
-    backgroundColor: isDark ? AppColors.bgDarkSlate : AppColors.bgCreamLight,
+    backgroundColor: palette?.surfaceBg ?? (isDark ? AppColors.bgDarkSlate : AppColors.bgCreamLight),
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
     ),
-    builder: (ctx) => Directionality(
+    builder: (ctx) {
+      final body = SafeArea(
+        top: false,
+      child: Directionality(
       textDirection: TextDirection.rtl,
       child: DraggableScrollableSheet(
         initialChildSize: 0.72,
@@ -286,6 +300,9 @@ Future<void> showJuzPickerSheet({
         },
       ),
     ),
+    );
+      return palette != null ? MushafSheetThemeScope(palette: palette, child: body) : body;
+    },
   );
 }
 

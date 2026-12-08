@@ -2,22 +2,31 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/data/quran_data_provider.dart';
 import '../../../../core/services/audio_player_service.dart';
+import '../../../../core/services/audio_player_service.dart' as audio show RepeatMode;
 import '../../../../core/theme/app_colors.dart';
 import '../../../settings/presentation/settings_screen.dart';
+import 'mushaf_wahy_widgets.dart';
 import 'surah_download_dialog.dart';
 
 /// State provider for controlling whether the Mushaf Audio Bar is expanded or compact.
 final mushafAudioExpandedProvider = StateProvider<bool>((ref) => false);
 
 class MushafAudioBar extends ConsumerWidget {
-  const MushafAudioBar({super.key});
+  final MushafPaperPalette? palette;
+  final EdgeInsetsGeometry margin;
+
+  const MushafAudioBar({
+    super.key,
+    this.palette,
+    this.margin = const EdgeInsets.symmetric(horizontal: 12),
+  });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final audioState = ref.watch(quranAudioProvider);
     final isExpanded = ref.watch(mushafAudioExpandedProvider);
     final audioNotifier = ref.read(quranAudioProvider.notifier);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isDark = palette?.isDark ?? (Theme.of(context).brightness == Brightness.dark);
 
     if (audioState.currentAyah == null) {
       return const SizedBox.shrink();
@@ -25,31 +34,33 @@ class MushafAudioBar extends ConsumerWidget {
 
     final currentAyah = audioState.currentAyah!;
     final reciterName = audioState.reciter?.name ?? 'القارئ المعتمد';
+    final cardBg = palette?.surfaceBg ?? (isDark ? const Color(0xFF1B2B24) : Colors.white);
+    final cardBorder = palette?.surfaceBorder ?? AppColors.gold.withValues(alpha: 0.55);
 
     return Center(
       heightFactor: 1.0,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 600),
         child: AnimatedContainer(
-      duration: const Duration(milliseconds: 250),
-      curve: Curves.easeInOut,
-      margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-      padding: EdgeInsets.symmetric(
-        horizontal: 12,
-        vertical: isExpanded ? 10 : 6,
-      ),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1B2B24) : Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.gold.withValues(alpha: 0.6), width: 1.5),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.16),
-            blurRadius: 14,
-            offset: const Offset(0, 4),
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeInOut,
+          margin: margin,
+          padding: EdgeInsets.symmetric(
+            horizontal: 12,
+            vertical: isExpanded ? 10 : 6,
           ),
-        ],
-      ),
+          decoration: BoxDecoration(
+            color: cardBg,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: cardBorder, width: 1.25),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: isDark ? 0.45 : 0.14),
+                blurRadius: 16,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
       child: isExpanded
           ? _buildExpandedControls(
               context,
@@ -124,7 +135,7 @@ class MushafAudioBar extends ConsumerWidget {
                       fontFamily: 'Cairo',
                       fontSize: 10.5,
                       fontWeight: FontWeight.w600,
-                      color: isDark ? Colors.white70 : Colors.black87,
+                      color: palette?.textColor ?? (isDark ? Colors.white70 : Colors.black87),
                     ),
                   ),
                 ],
@@ -150,7 +161,7 @@ class MushafAudioBar extends ConsumerWidget {
                 constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
                 color: audioState.errorMessage != null
                     ? AppColors.errorRed
-                    : AppColors.adaptiveHeading(isDark),
+                    : (palette?.accentColor ?? AppColors.adaptiveHeading(isDark)),
                 icon: Icon(
                   audioState.errorMessage != null
                       ? Icons.refresh
@@ -183,7 +194,7 @@ class MushafAudioBar extends ConsumerWidget {
 
         // Close Button (X) to dismiss completely
         IconButton(
-          icon: const Icon(Icons.close, size: 18),
+          icon: Icon(Icons.close_rounded, size: 18, color: palette?.subtleText ?? (isDark ? Colors.white70 : Colors.black54)),
           padding: EdgeInsets.zero,
           constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
           tooltip: 'إغلاق المشغل',
@@ -255,10 +266,11 @@ class MushafAudioBar extends ConsumerWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
-                style: const TextStyle(
+                style: TextStyle(
                   fontFamily: 'Cairo',
                   fontSize: 12,
                   fontWeight: FontWeight.bold,
+                  color: palette?.textColor ?? (isDark ? Colors.white : Colors.black87),
                 ),
               ),
             ),
@@ -273,6 +285,7 @@ class MushafAudioBar extends ConsumerWidget {
               onPressed: () {
                 showDialog(
                   context: context,
+                  useRootNavigator: true,
                   builder: (ctx) => SurahDownloadDialog(
                     surahNumber: currentAyah.surahNumber,
                     surahName: currentAyah.surahName,
@@ -298,7 +311,7 @@ class MushafAudioBar extends ConsumerWidget {
 
             // Close button (X)
             IconButton(
-              icon: const Icon(Icons.close, size: 18),
+              icon: Icon(Icons.close_rounded, size: 18, color: palette?.subtleText ?? (isDark ? Colors.white70 : Colors.black54)),
               padding: EdgeInsets.zero,
               constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
               tooltip: 'إغلاق المشغل',
@@ -355,7 +368,7 @@ class MushafAudioBar extends ConsumerWidget {
 
             // Previous Ayah Button
             IconButton(
-              icon: const Icon(Icons.skip_next, size: 24),
+              icon: Icon(Icons.skip_next_rounded, size: 24, color: palette?.textColor ?? (isDark ? Colors.white : Colors.black87)),
               tooltip: 'الآية السابقة',
               onPressed: () => audioNotifier.previousAyah(),
             ),
@@ -372,14 +385,14 @@ class MushafAudioBar extends ConsumerWidget {
                   )
                 : IconButton(
                     iconSize: 38,
-                    color: AppColors.adaptiveHeading(isDark),
+                    color: (palette?.accentColor ?? AppColors.adaptiveHeading(isDark)),
                     icon: Icon(audioState.isPlaying ? Icons.pause_circle_filled : Icons.play_circle_fill),
                     onPressed: () => audioNotifier.togglePlayPause(),
                   ),
 
             // Next Ayah Button
             IconButton(
-              icon: const Icon(Icons.skip_previous, size: 24),
+              icon: Icon(Icons.skip_previous_rounded, size: 24, color: palette?.textColor ?? (isDark ? Colors.white : Colors.black87)),
               tooltip: 'الآية التالية',
               onPressed: () => audioNotifier.nextAyah(),
             ),
@@ -392,33 +405,33 @@ class MushafAudioBar extends ConsumerWidget {
     );
   }
 
-  Widget _buildRepeatButton(RepeatMode mode, QuranAudioNotifier notifier) {
+  Widget _buildRepeatButton(audio.RepeatMode mode, QuranAudioNotifier notifier) {
     String label;
-    RepeatMode nextMode;
+    audio.RepeatMode nextMode;
     switch (mode) {
-      case RepeatMode.once:
+      case audio.RepeatMode.once:
         label = '1x';
-        nextMode = RepeatMode.twice;
+        nextMode = audio.RepeatMode.twice;
         break;
-      case RepeatMode.twice:
+      case audio.RepeatMode.twice:
         label = '2x';
-        nextMode = RepeatMode.thrice;
+        nextMode = audio.RepeatMode.thrice;
         break;
-      case RepeatMode.thrice:
+      case audio.RepeatMode.thrice:
         label = '3x';
-        nextMode = RepeatMode.fiveTimes;
+        nextMode = audio.RepeatMode.fiveTimes;
         break;
-      case RepeatMode.fiveTimes:
+      case audio.RepeatMode.fiveTimes:
         label = '5x';
-        nextMode = RepeatMode.tenTimes;
+        nextMode = audio.RepeatMode.tenTimes;
         break;
-      case RepeatMode.tenTimes:
+      case audio.RepeatMode.tenTimes:
         label = '10x';
-        nextMode = RepeatMode.continuous;
+        nextMode = audio.RepeatMode.continuous;
         break;
-      case RepeatMode.continuous:
+      case audio.RepeatMode.continuous:
         label = '∞';
-        nextMode = RepeatMode.once;
+        nextMode = audio.RepeatMode.once;
         break;
     }
 
@@ -466,20 +479,25 @@ class MushafAudioBar extends ConsumerWidget {
     final audioNotifier = ref.read(quranAudioProvider.notifier);
     final settingsNotifier = ref.read(settingsProvider.notifier);
     final currentReciterId = ref.read(quranAudioProvider).reciter?.id;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isDark = palette?.isDark ?? (Theme.of(context).brightness == Brightness.dark);
+    final sheetBg = palette?.surfaceBg ?? (isDark ? const Color(0xFF16221C) : Colors.white);
 
     showModalBottomSheet(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      backgroundColor: sheetBg,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
       builder: (ctx) {
         String search = '';
-        return StatefulBuilder(
-          builder: (context, setModalState) {
-            final list = quranData.reciters
-                .where((r) => search.isEmpty || r.name.contains(search) || r.style.contains(search))
-                .toList();
-            return DraggableScrollableSheet(
+        final sheetChild = SafeArea(
+          top: false,
+          child: StatefulBuilder(
+            builder: (context, setModalState) {
+              final list = quranData.reciters
+                  .where((r) => search.isEmpty || r.name.contains(search) || r.style.contains(search))
+                  .toList();
+              return DraggableScrollableSheet(
               expand: false,
               initialChildSize: 0.65,
               maxChildSize: 0.9,
@@ -532,7 +550,7 @@ class MushafAudioBar extends ConsumerWidget {
                             leading: Icon(Icons.mic, color: isSelected ? AppColors.gold : Colors.grey),
                             title: Text(r.name, style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold)),
                             subtitle: Text('${r.riwayah} • ${r.style}', style: const TextStyle(fontFamily: 'Cairo', fontSize: 11)),
-                            trailing: isSelected ? Icon(Icons.check, color: AppColors.adaptiveHeading(isDark)) : null,
+                            trailing: isSelected ? Icon(Icons.check, color: (palette?.accentColor ?? AppColors.adaptiveHeading(isDark))) : null,
                             onTap: () {
                               audioNotifier.setReciter(r);
                               settingsNotifier.setReciterId(r.id);
@@ -545,9 +563,13 @@ class MushafAudioBar extends ConsumerWidget {
                   ],
                 );
               },
-            );
-          },
+              );
+            },
+          ),
         );
+        return palette != null
+            ? MushafSheetThemeScope(palette: palette!, child: sheetChild)
+            : sheetChild;
       },
     );
   }

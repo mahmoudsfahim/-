@@ -16,8 +16,6 @@ import '../../settings/presentation/settings_screen.dart';
 import '../data/mushaf_lines_repository.dart';
 import '../data/quran_repository.dart';
 import '../domain/models/ayah.dart';
-import 'widgets/ayah_action_sheet.dart';
-import 'widgets/mushaf_audio_bar.dart';
 import 'widgets/mushaf_picker_sheets.dart';
 import 'widgets/mushaf_search_dialog.dart';
 import 'widgets/mushaf_wahy_widgets.dart';
@@ -54,8 +52,6 @@ class _MushafScreenState extends ConsumerState<MushafScreen> {
   MaskingMode _maskingMode = MaskingMode.normal;
   final Set<int> _revealedAyahs = {};
   String? _highlightedAyahKey;
-  Ayah? _selectedAyah;
-  List<Ayah> _selectedPageAyahs = const [];
   Timer? _autoHideTimer;
   double _lockedTopPadding = 0;
   double _lockedBottomPadding = 0;
@@ -74,6 +70,7 @@ class _MushafScreenState extends ConsumerState<MushafScreen> {
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      ref.read(mushafCurrentPageProvider.notifier).state = _currentPage;
       _applySystemUiMode(ref.read(mushafFullscreenProvider));
       ref.read(userProgressProvider.notifier).recordPageRead(_currentPage);
       if (widget.initialSearch) {
@@ -141,23 +138,12 @@ class _MushafScreenState extends ConsumerState<MushafScreen> {
   }
 
   void _toggleBars() {
-    if (_selectedAyah != null) {
-      setState(() {
-        _selectedAyah = null;
-        _highlightedAyahKey = null;
-      });
+    if (ref.read(mushafSelectedAyahProvider) != null) {
+      ref.read(mushafSelectedAyahProvider.notifier).state = null;
+      setState(() => _highlightedAyahKey = null);
       return;
     }
     _setBarsVisible(ref.read(mushafFullscreenProvider));
-  }
-
-  Future<void> _playCurrentPage() async {
-    _cancelAutoHide();
-    try {
-      final pageData = await ref.read(quranRepositoryProvider).getPageData(_currentPage);
-      if (!mounted || pageData.ayahs.isEmpty) return;
-      ref.read(quranAudioProvider.notifier).playAyah(pageData.ayahs.first, playlist: pageData.ayahs);
-    } catch (_) {}
   }
 
   @override
@@ -196,6 +182,7 @@ class _MushafScreenState extends ConsumerState<MushafScreen> {
   void _openSearchDialog() {
     showDialog(
       context: context,
+      useRootNavigator: true,
       builder: (ctx) => MushafSearchDialog(
         onSelectResult: (pageNum, sNum, aNum) {
           _goToPage(pageNum, surahNumber: sNum, ayahNumber: aNum);
@@ -229,6 +216,7 @@ class _MushafScreenState extends ConsumerState<MushafScreen> {
         _pageController.jumpToPage(clamped - 1);
       }
     }
+    ref.read(mushafCurrentPageProvider.notifier).state = clamped;
     ref.read(userProgressProvider.notifier).recordPageRead(clamped);
   }
 
@@ -270,7 +258,11 @@ class _MushafScreenState extends ConsumerState<MushafScreen> {
     ref.listen<MushafPaperTheme>(mushafPaperThemeProvider, (prev, next) {
       _applySystemUiMode(ref.read(mushafFullscreenProvider));
     });
-    final showMiniAudioPill = !isBarsVisible && audioState.currentAyah != null;
+    ref.listen<MushafSelectedAyahState?>(mushafSelectedAyahProvider, (prev, next) {
+      if (prev != null && next == null && mounted && _highlightedAyahKey != null) {
+        setState(() => _highlightedAyahKey = null);
+      }
+    });
     final pageBg = palette.background;
     final topSafe = math.max(_lockedTopPadding, 6.0);
     final bottomSafe = math.max(_lockedBottomPadding, 4.0);
@@ -296,8 +288,11 @@ class _MushafScreenState extends ConsumerState<MushafScreen> {
                       setState(() {
                         _currentPage = newPage;
                         _revealedAyahs.clear();
-                        _selectedAyah = null;
                       });
+                      ref.read(mushafCurrentPageProvider.notifier).state = newPage;
+                      if (ref.read(mushafSelectedAyahProvider) != null) {
+                        ref.read(mushafSelectedAyahProvider.notifier).state = null;
+                      }
                       ref.read(userProgressProvider.notifier).recordPageRead(newPage);
                       if (!ref.read(mushafFullscreenProvider)) {
                         _setBarsVisible(false);
@@ -322,6 +317,7 @@ class _MushafScreenState extends ConsumerState<MushafScreen> {
                           _cancelAutoHide();
                           showSurahPickerSheet(
                             context: context,
+                            palette: palette,
                             surahs: quranData.surahs,
                             activeSurahNumber: activeSurahNum,
                             isLoading: quranData.isLoading,
@@ -336,6 +332,7 @@ class _MushafScreenState extends ConsumerState<MushafScreen> {
                           _cancelAutoHide();
                           showJuzPickerSheet(
                             context: context,
+                            palette: palette,
                             juzList: quranData.juzList,
                             activeJuzNumber: activeJuzNum,
                             isLoading: quranData.isLoading,
@@ -350,9 +347,9 @@ class _MushafScreenState extends ConsumerState<MushafScreen> {
                           HapticFeedback.selectionClick();
                           setState(() {
                             _highlightedAyahKey = '${ayah.surahNumber}:${ayah.numberInSurah}';
-                            _selectedAyah = ayah;
-                            _selectedPageAyahs = ayahs;
                           });
+                          ref.read(mushafSelectedAyahProvider.notifier).state =
+                              MushafSelectedAyahState(ayah: ayah, pageAyahs: ayahs);
                         },
                       );
                     },
@@ -388,91 +385,6 @@ class _MushafScreenState extends ConsumerState<MushafScreen> {
               ),
             ),
 
-            // 3. Bottom Floating Overlay Controls (Audio Bar + Recite Page Pill)
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: bottomSafe + 76,
-              child: IgnorePointer(
-                ignoring: !isBarsVisible,
-                child: AnimatedSlide(
-                  offset: isBarsVisible ? Offset.zero : const Offset(0, 1.35),
-                  duration: const Duration(milliseconds: 250),
-                  curve: Curves.easeOutCubic,
-                  child: AnimatedOpacity(
-                    opacity: isBarsVisible ? 1.0 : 0.0,
-                    duration: const Duration(milliseconds: 250),
-                    curve: Curves.easeOutCubic,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const MushafAudioBar(),
-                        if (_selectedAyah == null)
-                          _buildFloatingRecitePagePill(audioState, isDark),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-
-            // 3b. Compact Wahy Ayah Quick Action Bar (when an Ayah is selected)
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: isBarsVisible ? bottomSafe + 76 : bottomSafe + 6,
-              child: IgnorePointer(
-                ignoring: _selectedAyah == null,
-                child: AnimatedSlide(
-                  offset: _selectedAyah != null ? Offset.zero : const Offset(0, 1.25),
-                  duration: const Duration(milliseconds: 220),
-                  curve: Curves.easeOutCubic,
-                  child: AnimatedOpacity(
-                    opacity: _selectedAyah != null ? 1.0 : 0.0,
-                    duration: const Duration(milliseconds: 200),
-                    child: _selectedAyah == null
-                        ? const SizedBox.shrink()
-                        : WahyAyahQuickBar(
-                            ayah: _selectedAyah!,
-                            pageAyahs: _selectedPageAyahs,
-                            palette: palette,
-                            onClose: () => setState(() {
-                              _selectedAyah = null;
-                              _highlightedAyahKey = null;
-                            }),
-                            onOpenFullDetails: () {
-                              final ayah = _selectedAyah!;
-                              final ayahs = _selectedPageAyahs;
-                              setState(() => _selectedAyah = null);
-                              _showAyahActionSheet(ayah, ayahs);
-                            },
-                          ),
-                  ),
-                ),
-              ),
-            ),
-
-            // 4. Mini Floating Play/Pause Pill when audio is active & bars are hidden
-            Positioned(
-              left: 14,
-              bottom: bottomSafe + 14,
-              child: IgnorePointer(
-                ignoring: !showMiniAudioPill,
-                child: AnimatedScale(
-                  scale: showMiniAudioPill ? 1.0 : 0.8,
-                  duration: const Duration(milliseconds: 250),
-                  curve: Curves.easeOutCubic,
-                  child: AnimatedOpacity(
-                    opacity: showMiniAudioPill ? 1.0 : 0.0,
-                    duration: const Duration(milliseconds: 250),
-                    curve: Curves.easeOutCubic,
-                    child: audioState.currentAyah == null
-                        ? const SizedBox.shrink()
-                        : _buildMiniAudioPill(audioState, isDark),
-                  ),
-                ),
-              ),
-            ),
           ],
         ),
       ),
@@ -590,152 +502,23 @@ class _MushafScreenState extends ConsumerState<MushafScreen> {
     );
   }
 
-  Widget _buildFloatingRecitePagePill(QuranAudioState audioState, bool isDark) {
-    final isPlayingThisPage =
-        audioState.isPlaying && audioState.currentAyah?.page == _currentPage;
-    final pillBg = isDark ? const Color(0xFF1A2D24) : AppColors.deepEmerald;
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
-      child: Center(
-        child: Material(
-          color: pillBg,
-          elevation: 6,
-          shadowColor: Colors.black.withValues(alpha: isDark ? 0.5 : 0.25),
-          borderRadius: BorderRadius.circular(24),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(24),
-            onTap: () {
-              if (isPlayingThisPage) {
-                ref.read(quranAudioProvider.notifier).togglePlayPause();
-              } else {
-                _playCurrentPage();
-              }
-            },
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(24),
-                border: Border.all(
-                  color: AppColors.gold.withValues(alpha: 0.65),
-                  width: 1.1,
-                ),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    isPlayingThisPage
-                        ? Icons.pause_circle_filled_rounded
-                        : Icons.play_circle_filled_rounded,
-                    size: 20,
-                    color: AppColors.goldLight,
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    isPlayingThisPage ? 'إيقاف تلاوة الصفحة' : 'تلاوة الصفحة كاملة',
-                    style: const TextStyle(
-                      fontFamily: 'Cairo',
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildMiniAudioPill(QuranAudioState audioState, bool isDark) {
-    final ayah = audioState.currentAyah!;
-    final audioNotifier = ref.read(quranAudioProvider.notifier);
-
-    return Material(
-      color: (isDark ? const Color(0xFF1A2D24) : AppColors.deepEmerald).withValues(alpha: 0.94),
-      elevation: 6,
-      shadowColor: Colors.black.withValues(alpha: 0.35),
-      borderRadius: BorderRadius.circular(24),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(24),
-          border: Border.all(color: AppColors.gold.withValues(alpha: 0.65), width: 1.1),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            audioState.isLoading
-                ? const SizedBox(
-                    width: 24,
-                    height: 24,
-                    child: Padding(
-                      padding: EdgeInsets.all(4),
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: AppColors.goldLight,
-                      ),
-                    ),
-                  )
-                : InkWell(
-                    borderRadius: BorderRadius.circular(18),
-                    onTap: () => audioNotifier.togglePlayPause(),
-                    child: Padding(
-                      padding: const EdgeInsets.all(2),
-                      child: Icon(
-                        audioState.isPlaying
-                            ? Icons.pause_circle_filled_rounded
-                            : Icons.play_circle_filled_rounded,
-                        size: 24,
-                        color: AppColors.goldLight,
-                      ),
-                    ),
-                  ),
-            const SizedBox(width: 6),
-            InkWell(
-              borderRadius: BorderRadius.circular(12),
-              onTap: () => _setBarsVisible(true),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                child: Text(
-                  'آية ${ayah.numberInSurah}',
-                  style: const TextStyle(
-                    fontFamily: 'Cairo',
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.white,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  void _showAyahActionSheet(Ayah ayah, List<Ayah> pageAyahs) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => AyahActionSheet(ayah: ayah, pageAyahs: pageAyahs),
-    );
-  }
-
   void _showTajweedOptionsSheet(BuildContext context, bool currentlyEnabled) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    showModalBottomSheet(
+    final palette = MushafPaperPalette.of(ref.read(mushafPaperThemeProvider));
+    final isDark = palette.isDark;
+    showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
+      backgroundColor: palette.surfaceBg,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
       builder: (ctx) {
-        return DraggableScrollableSheet(
+        return MushafSheetThemeScope(
+          palette: palette,
+          child: SafeArea(
+            top: false,
+            child: DraggableScrollableSheet(
           initialChildSize: 0.72,
           maxChildSize: 0.92,
           minChildSize: 0.45,
@@ -864,20 +647,29 @@ class _MushafScreenState extends ConsumerState<MushafScreen> {
                   ],
                 );
               },
-            );
-          },
+              );
+            },
+          ),
+          ),
         );
       },
     );
   }
 
   void _showMaskingMenu() {
-    showModalBottomSheet(
+    final palette = MushafPaperPalette.of(ref.read(mushafPaperThemeProvider));
+    showModalBottomSheet<void>(
       context: context,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(20),
+      useRootNavigator: true,
+      isScrollControlled: true,
+      backgroundColor: palette.surfaceBg,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
+      builder: (ctx) => MushafSheetThemeScope(
+        palette: palette,
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.all(20),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -923,18 +715,26 @@ class _MushafScreenState extends ConsumerState<MushafScreen> {
           ),
         ),
       ),
+      ),
     );
   }
 
   void _showMushafIndexSheet(BuildContext context, QuranDataState quranData) {
     final pageCtrl = TextEditingController(text: '$_currentPage');
+    final palette = MushafPaperPalette.of(ref.read(mushafPaperThemeProvider));
 
-    showModalBottomSheet(
+    showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (ctx) => DraggableScrollableSheet(
-        initialChildSize: 0.78,
+      backgroundColor: palette.surfaceBg,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
+      builder: (ctx) => MushafSheetThemeScope(
+        palette: palette,
+        child: SafeArea(
+          top: false,
+          child: DraggableScrollableSheet(
+          initialChildSize: 0.78,
         maxChildSize: 0.95,
         minChildSize: 0.45,
         expand: false,
@@ -1046,6 +846,8 @@ class _MushafScreenState extends ConsumerState<MushafScreen> {
             ),
           );
         },
+      ),
+      ),
       ),
     );
   }

@@ -16,6 +16,7 @@ import '../../../../core/widgets/vibrant_buttons.dart';
 import '../../../settings/presentation/settings_screen.dart';
 import '../../data/quran_repository.dart';
 import '../../domain/models/ayah.dart';
+import 'mushaf_wahy_widgets.dart';
 
 class AyahActionSheet extends ConsumerStatefulWidget {
   final Ayah ayah;
@@ -57,7 +58,8 @@ class _AyahActionSheetState extends ConsumerState<AyahActionSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final palette = MushafPaperPalette.of(ref.watch(mushafPaperThemeProvider));
+    final isDark = palette.isDark;
     final tajweedColorsEnabled = ref.watch(tajweedColorsEnabledProvider);
     final audioState = ref.watch(quranAudioProvider);
     final audioNotifier = ref.read(quranAudioProvider.notifier);
@@ -69,7 +71,9 @@ class _AyahActionSheetState extends ConsumerState<AyahActionSheet> {
         ? TajweedParser.extractWordRules(widget.ayah.tajweed!)
         : const <ExtractedTajweedSpot>[];
 
-    return DraggableScrollableSheet(
+    return MushafSheetThemeScope(
+      palette: palette,
+      child: DraggableScrollableSheet(
       initialChildSize: 0.6,
       maxChildSize: 0.85,
       minChildSize: 0.4,
@@ -78,7 +82,7 @@ class _AyahActionSheetState extends ConsumerState<AyahActionSheet> {
         return Container(
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
           decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF14201B) : Colors.white,
+            color: palette.surfaceBg,
             borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
           ),
           child: ListView(
@@ -149,7 +153,7 @@ class _AyahActionSheetState extends ConsumerState<AyahActionSheet> {
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: AppColors.adaptiveMushafPaper(isDark),
+                  color: palette.background,
                   borderRadius: BorderRadius.circular(16),
                   border: Border.all(color: AppColors.gold.withValues(alpha: 0.3)),
                 ),
@@ -552,6 +556,7 @@ class _AyahActionSheetState extends ConsumerState<AyahActionSheet> {
           ),
         );
       },
+      ),
     );
   }
 
@@ -574,12 +579,16 @@ class _AyahActionSheetState extends ConsumerState<AyahActionSheet> {
 
     showModalBottomSheet(
       context: hostContext,
+      useRootNavigator: true,
       isScrollControlled: true,
+      backgroundColor: MushafPaperPalette.of(ref.read(mushafPaperThemeProvider)).surfaceBg,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (ctx) {
-        return SafeArea(
+        return MushafSheetThemeScope(
+          palette: MushafPaperPalette.of(ref.read(mushafPaperThemeProvider)),
+          child: SafeArea(
           child: SingleChildScrollView(
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
             child: Column(
@@ -666,6 +675,7 @@ class _AyahActionSheetState extends ConsumerState<AyahActionSheet> {
                 ),
               ],
             ),
+          ),
           ),
         );
       },
