@@ -45,15 +45,188 @@ class _JannahScreenState extends ConsumerState<JannahScreen>
     }
   }
   String? _lastCelebratedDeedId;
+  JannahCategory? _lastCelebratedCategory;
   int _celebrationEpoch = 0;
 
+  JannahDeedItem _primaryDeedForCategory(JannahCategory category) {
+    return jannahDeedsCatalog.firstWhere(
+      (d) => d.category == category,
+      orElse: () => jannahDeedsCatalog.first,
+    );
+  }
+
   void _onDeedTapped(JannahDeedItem deed) {
-    HapticFeedback.lightImpact();
+    final nextTodayTotal = ref.read(jannahProvider).todayTotal + 1;
+    final isMilestone = nextTodayTotal % 33 == 0 || nextTodayTotal % 10 == 0;
+    if (isMilestone) {
+      HapticFeedback.mediumImpact();
+    } else {
+      HapticFeedback.lightImpact();
+    }
+
     setState(() {
       _lastCelebratedDeedId = deed.id;
+      _lastCelebratedCategory = deed.category;
       _celebrationEpoch++;
     });
     ref.read(jannahProvider.notifier).recordDeed(deed);
+
+    if (isMilestone && mounted) {
+      final messenger = ScaffoldMessenger.maybeOf(context);
+      messenger?.hideCurrentSnackBar();
+      messenger?.showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          duration: const Duration(seconds: 2),
+          backgroundColor: const Color(0xFF104735),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+            side: const BorderSide(color: AppColors.gold, width: 1),
+          ),
+          content: Text(
+            'ما شاء الله! أتممت $nextTodayTotal تسبيحة اليوم • غرست  في الجنة 🌴',
+            style: const TextStyle(
+              fontFamily: 'Cairo',
+              fontSize: 12.5,
+              fontWeight: FontWeight.bold,
+              color: Colors.white,
+            ),
+          ),
+        ),
+      );
+    }
+  }
+
+  void _showCategoryQuickSheet(JannahCategory category) {
+    HapticFeedback.mediumImpact();
+    final deed = _primaryDeedForCategory(category);
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => Consumer(
+        builder: (ctx, sheetRef, _) {
+          final isDark = Theme.of(ctx).brightness == Brightness.dark;
+          final jannahState = sheetRef.watch(jannahProvider);
+          final todayCount = jannahState.countForCategory(category, todayOnly: true);
+          final totalCount = jannahState.countForCategory(category, todayOnly: false);
+
+          return Directionality(
+            textDirection: TextDirection.rtl,
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+              decoration: BoxDecoration(
+                color: isDark ? const Color(0xFF13221B) : const Color(0xFFFFFDF7),
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+                border: Border(
+                  top: BorderSide(color: AppColors.gold.withValues(alpha: 0.6), width: 1.5),
+                ),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: Colors.grey.withValues(alpha: 0.4),
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      CircleAvatar(
+                        radius: 20,
+                        backgroundColor: category.accentColor.withValues(alpha: 0.16),
+                        child: Icon(category.icon, color: category.accentColor),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              deed.title,
+                              style: TextStyle(
+                                fontFamily: 'Cairo',
+                                fontSize: 15,
+                                fontWeight: FontWeight.bold,
+                                color: AppColors.adaptiveHeading(isDark),
+                              ),
+                            ),
+                            Text(
+                              'اليوم: $todayCount • الإجمالي: $totalCount',
+                              style: TextStyle(
+                                fontFamily: 'Cairo',
+                                fontSize: 11.5,
+                                color: AppColors.adaptiveSecondaryText(isDark),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: AppColors.gold.withValues(alpha: isDark ? 0.12 : 0.10),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: AppColors.gold.withValues(alpha: 0.35)),
+                    ),
+                    child: Column(
+                      children: [
+                        Text(
+                          deed.dhikrText,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontFamily: 'Amiri',
+                            fontSize: 20,
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.adaptivePrimaryText(isDark),
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          deed.rewardNote,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontFamily: 'Cairo',
+                            fontSize: 11.5,
+                            color: AppColors.adaptiveSecondaryText(isDark),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  SizedBox(
+                    height: 48,
+                    child: ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF104735),
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      ),
+                      onPressed: () => _onDeedTapped(deed),
+                      icon: const Icon(Icons.add_circle_outline_rounded),
+                      label: Text(
+                        'سبّح (+1 )',
+                        style: const TextStyle(fontFamily: 'Cairo', fontSize: 15, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
   }
 
   @override
@@ -89,30 +262,50 @@ class _JannahScreenState extends ConsumerState<JannahScreen>
               _buildTopSummaryCard(jannah, showToday, isDark),
               if (JannahOverlayService.isSupported) ...[
                 const SizedBox(height: 12),
-                Card(
-                  elevation: 0.5,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    side: BorderSide(
-                      color: AppColors.gold.withValues(alpha: 0.45),
-                      width: 1,
-                    ),
-                  ),
-                  child: SwitchListTile(
-                    secondary: const Icon(Icons.bubble_chart_rounded, color: AppColors.gold),
-                    title: const Text(
-                      'الأيقونة العائمة للتسبيح السريع',
-                      style: TextStyle(fontFamily: 'Cairo', fontSize: 13.5, fontWeight: FontWeight.bold),
-                    ),
-                    subtitle: const Text(
-                      'إظهار فقاعة تسبيح عائمة فوق التطبيقات الأخرى (اختياري)',
-                      style: TextStyle(fontFamily: 'Cairo', fontSize: 11),
-                    ),
-                    value: ref.watch(jannahOverlayEnabledProvider),
-                    onChanged: (val) async {
-                      await ref.read(jannahOverlayEnabledProvider.notifier).setEnabled(context, val);
-                    },
-                  ),
+                Builder(
+                  builder: (context) {
+                    final overlayOn = ref.watch(jannahOverlayEnabledProvider);
+                    return AnimatedContainer(
+                      duration: const Duration(milliseconds: 240),
+                      curve: Curves.easeOut,
+                      decoration: BoxDecoration(
+                        color: overlayOn
+                            ? (isDark ? const Color(0xFF153629) : const Color(0xFFEDF7F2))
+                            : (isDark ? const Color(0xFF1A2923) : Colors.white),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: overlayOn ? AppColors.gold : AppColors.gold.withValues(alpha: 0.35),
+                          width: overlayOn ? 1.6 : 1.0,
+                        ),
+                        boxShadow: overlayOn
+                            ? [BoxShadow(color: AppColors.gold.withValues(alpha: 0.18), blurRadius: 10, offset: const Offset(0, 2))]
+                            : null,
+                      ),
+                      child: SwitchListTile(
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                        secondary: Icon(
+                          Icons.bubble_chart_rounded,
+                          color: overlayOn ? AppColors.gold : AppColors.adaptiveSecondaryText(isDark),
+                        ),
+                        title: const Text(
+                          'الأيقونة العائمة للتسبيح السريع',
+                          style: TextStyle(fontFamily: 'Cairo', fontSize: 13.5, fontWeight: FontWeight.bold),
+                        ),
+                        subtitle: Text(
+                          overlayOn
+                              ? 'مفعّلة الآن • تظهر فقاعة التسبيح فوق التطبيقات'
+                              : 'إظهار فقاعة تسبيح عائمة فوق التطبيقات الأخرى (اختياري)',
+                          style: const TextStyle(fontFamily: 'Cairo', fontSize: 11),
+                        ),
+                        value: overlayOn,
+                        activeThumbColor: AppColors.gold,
+                        onChanged: (val) async {
+                          HapticFeedback.selectionClick();
+                          await ref.read(jannahOverlayEnabledProvider.notifier).setEnabled(context, val);
+                        },
+                      ),
+                    );
+                  },
                 ),
               ],
               const SizedBox(height: 18),
@@ -302,6 +495,10 @@ class _JannahScreenState extends ConsumerState<JannahScreen>
                   count: jannah.todayTotal,
                   icon: Icons.wb_sunny_rounded,
                   highlighted: showToday,
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    ref.read(jannahProvider.notifier).setFilter(JannahPeriodFilter.today);
+                  },
                 ),
               ),
               const SizedBox(width: 10),
@@ -311,6 +508,10 @@ class _JannahScreenState extends ConsumerState<JannahScreen>
                   count: jannah.allTimeTotal,
                   icon: Icons.all_inclusive_rounded,
                   highlighted: !showToday,
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    ref.read(jannahProvider.notifier).setFilter(JannahPeriodFilter.all);
+                  },
                 ),
               ),
             ],
@@ -381,6 +582,10 @@ class _JannahScreenState extends ConsumerState<JannahScreen>
                 category: categories[i],
                 count: jannah.countForCategory(categories[i], todayOnly: showToday),
                 isDark: isDark,
+                isCelebrating: _lastCelebratedCategory == categories[i],
+                celebrationEpoch: _celebrationEpoch,
+                onTap: () => _onDeedTapped(_primaryDeedForCategory(categories[i])),
+                onLongPress: () => _showCategoryQuickSheet(categories[i]),
               ),
             ),
           ],
@@ -667,30 +872,40 @@ class _SummaryStatPill extends StatelessWidget {
   final int count;
   final IconData icon;
   final bool highlighted;
+  final VoidCallback onTap;
 
   const _SummaryStatPill({
     required this.label,
     required this.count,
     required this.icon,
     required this.highlighted,
+    required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: highlighted
-            ? Colors.white.withValues(alpha: 0.16)
-            : Colors.black.withValues(alpha: 0.16),
+    return Material(
+      color: Colors.transparent,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: highlighted
-              ? AppColors.vibrantGoldStart
-              : Colors.white.withValues(alpha: 0.16),
-          width: highlighted ? 1.3 : 0.8,
-        ),
-      ),
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: highlighted
+                ? Colors.white.withValues(alpha: 0.18)
+                : Colors.black.withValues(alpha: 0.16),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: highlighted
+                  ? AppColors.vibrantGoldStart
+                  : Colors.white.withValues(alpha: 0.16),
+              width: highlighted ? 1.5 : 0.8,
+            ),
+          ),
       child: Row(
         children: [
           Icon(
@@ -733,6 +948,8 @@ class _SummaryStatPill extends StatelessWidget {
             ),
           ),
         ],
+      ),
+        ),
       ),
     );
   }
@@ -784,90 +1001,159 @@ class _GharsCategoryCard extends StatelessWidget {
   final JannahCategory category;
   final int count;
   final bool isDark;
+  final bool isCelebrating;
+  final int celebrationEpoch;
+  final VoidCallback onTap;
+  final VoidCallback onLongPress;
 
   const _GharsCategoryCard({
     required this.category,
     required this.count,
     required this.isDark,
+    required this.isCelebrating,
+    required this.celebrationEpoch,
+    required this.onTap,
+    required this.onLongPress,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 11),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: isDark
-              ? [const Color(0xFF1D2E27), const Color(0xFF14211C)]
-              : [Colors.white, AppColors.surfaceWarmLight],
-          begin: Alignment.topRight,
-          end: Alignment.bottomLeft,
-        ),
-        borderRadius: BorderRadius.circular(15),
-        border: Border.all(
-          color: category.accentColor.withValues(alpha: isDark ? 0.42 : 0.34),
-          width: 1.1,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: category.accentColor.withValues(alpha: isDark ? 0.12 : 0.08),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
+    return TactilePressWrapper(
+      pressedScale: 0.94,
+      child: Stack(
+        clipBehavior: Clip.none,
         children: [
-          Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: category.accentColor.withValues(alpha: 0.15),
-              border: Border.all(
-                color: category.accentColor.withValues(alpha: 0.45),
+          Material(
+            color: Colors.transparent,
+            borderRadius: BorderRadius.circular(15),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(15),
+              onTap: onTap,
+              onLongPress: onLongPress,
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 220),
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 11),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: isDark
+                        ? [const Color(0xFF1D2E27), const Color(0xFF14211C)]
+                        : [Colors.white, AppColors.surfaceWarmLight],
+                    begin: Alignment.topRight,
+                    end: Alignment.bottomLeft,
+                  ),
+                  borderRadius: BorderRadius.circular(15),
+                  border: Border.all(
+                    color: isCelebrating
+                        ? AppColors.vibrantGoldStart
+                        : category.accentColor.withValues(alpha: isDark ? 0.42 : 0.34),
+                    width: isCelebrating ? 1.7 : 1.1,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: (isCelebrating ? AppColors.gold : category.accentColor)
+                          .withValues(alpha: isCelebrating ? 0.28 : (isDark ? 0.12 : 0.08)),
+                      blurRadius: isCelebrating ? 12 : 8,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: category.accentColor.withValues(alpha: 0.15),
+                        border: Border.all(color: category.accentColor.withValues(alpha: 0.45)),
+                      ),
+                      child: Icon(
+                        category.icon,
+                        size: 20,
+                        color: isDark ? AppColors.accentGoldLight : category.accentColor,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 220),
+                      transitionBuilder: (child, anim) => FadeTransition(
+                        opacity: anim,
+                        child: ScaleTransition(scale: anim, child: child),
+                      ),
+                      child: Text(
+                        '$count',
+                        key: ValueKey('cat_${category.name}_$count'),
+                        style: TextStyle(
+                          fontFamily: 'Cairo',
+                          fontSize: 17,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.adaptiveHeading(isDark),
+                          height: 1.1,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        category.label,
+                        maxLines: 1,
+                        style: TextStyle(
+                          fontFamily: 'Cairo',
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.adaptiveSecondaryText(isDark),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
-            child: Icon(
-              category.icon,
-              size: 20,
-              color: isDark ? AppColors.accentGoldLight : category.accentColor,
-            ),
           ),
-          const SizedBox(height: 6),
-          AnimatedSwitcher(
-            duration: const Duration(milliseconds: 220),
-            transitionBuilder: (child, anim) => ScaleTransition(
-              scale: anim,
-              child: child,
-            ),
-            child: Text(
-              '$count',
-              key: ValueKey('cat_${category.name}_$count'),
-              style: TextStyle(
-                fontFamily: 'Cairo',
-                fontSize: 17,
-                fontWeight: FontWeight.bold,
-                color: AppColors.adaptiveHeading(isDark),
-                height: 1.1,
+          if (isCelebrating && celebrationEpoch > 0)
+            Positioned(
+              left: 0,
+              right: 0,
+              top: -10,
+              child: IgnorePointer(
+                child: Center(
+                  child: TweenAnimationBuilder<double>(
+                    key: ValueKey('ghars_float_${category.name}_$celebrationEpoch'),
+                    tween: Tween(begin: 0.0, end: 1.0),
+                    duration: const Duration(milliseconds: 500),
+                    curve: Curves.easeOutCubic,
+                    builder: (context, progress, child) {
+                      return Opacity(
+                        opacity: (1.0 - progress).clamp(0.0, 1.0),
+                        child: Transform.translate(
+                          offset: Offset(0, -16 * progress),
+                          child: child,
+                        ),
+                      );
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                      decoration: BoxDecoration(
+                        gradient: AppColors.vibrantGoldGradient,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Text(
+                        '+1',
+                        style: TextStyle(
+                          fontFamily: 'Cairo',
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.primaryDeepEmerald,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               ),
             ),
-          ),
-          const SizedBox(height: 2),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              category.label,
-              maxLines: 1,
-              style: TextStyle(
-                fontFamily: 'Cairo',
-                fontSize: 12,
-                fontWeight: FontWeight.bold,
-                color: AppColors.adaptiveSecondaryText(isDark),
-              ),
-            ),
-          ),
         ],
       ),
     );
