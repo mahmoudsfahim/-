@@ -134,9 +134,13 @@ class MainScaffold extends ConsumerWidget {
     final appIsDark = Theme.of(context).brightness == Brightness.dark;
     final currentIndex = navigationShell.currentIndex;
     final isFullscreen = ref.watch(mushafFullscreenProvider);
+    final isHomeTab = currentIndex == 0;
     final isMushafTab = currentIndex == 1;
     final audioState = ref.watch(quranAudioProvider);
     final hasActiveAudio = audioState.currentAyah != null;
+    // Hide the global bottom mini-player on HomeScreen (which has its own built-in player)
+    // without pausing or resetting playback, and keep it visible on all other tabs.
+    final showNonMushafMiniPlayer = hasActiveAudio && !isHomeTab;
     final mushafPalette =
         MushafPaperPalette.of(ref.watch(mushafPaperThemeProvider));
     final selectedAyahState = ref.watch(mushafSelectedAyahProvider);
@@ -299,7 +303,7 @@ class MainScaffold extends ConsumerWidget {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      if (hasActiveAudio) ...[
+                      if (showNonMushafMiniPlayer) ...[
                         const MushafAudioBar(
                           margin: EdgeInsets.symmetric(horizontal: 12),
                         ),
