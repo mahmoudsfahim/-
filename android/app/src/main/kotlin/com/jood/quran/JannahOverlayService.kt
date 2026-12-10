@@ -31,6 +31,7 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
+import android.view.ScaleGestureDetector
 import android.view.View
 import android.view.ViewOutlineProvider
 import android.view.WindowManager
@@ -44,6 +45,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 class JannahOverlayService : Service() {
 
@@ -51,6 +53,14 @@ class JannahOverlayService : Service() {
         const val ACTION_START = "com.jood.quran.action.START_JANNAH_OVERLAY"
         const val ACTION_STOP = "com.jood.quran.action.STOP_JANNAH_OVERLAY"
         const val ACTION_REFRESH = "com.jood.quran.action.REFRESH_JANNAH_OVERLAY"
+        const val ACTION_RESIZE = "com.jood.quran.action.RESIZE_JANNAH_OVERLAY"
+        const val EXTRA_CIRCLE_SIZE_DP = "circle_size_dp"
+
+        const val MIN_CIRCLE_SIZE_DP = 120
+        const val DEFAULT_CIRCLE_SIZE_DP = 152
+        const val MAX_CIRCLE_SIZE_DP = 228
+        private const val RESIZE_STEP_DP = 18
+
         private const val CHANNEL_ID = "jood_jannah_overlay"
         private const val NOTIFICATION_ID = 3001
         private const val FLUTTER_PREFS_NAME = "FlutterSharedPreferences"
@@ -62,6 +72,7 @@ class JannahOverlayService : Service() {
         private const val KEY_OVERLAY_ENABLED = "flutter.jannah_overlay_enabled"
         private const val KEY_DEED_INDEX = "flutter.jannah_overlay_deed_index"
         private const val KEY_CYCLE_COUNTS = "flutter.jannah_overlay_cycle_counts"
+        private const val KEY_CIRCLE_SIZE_DP = "flutter.jannah_overlay_circle_size_dp"
 
         @Volatile
         var isRunning: Boolean = false
@@ -69,6 +80,9 @@ class JannahOverlayService : Service() {
 
         @Volatile
         var onCountUpdatedListener: (() -> Unit)? = null
+
+        @Volatile
+        var onSizeUpdatedListener: ((Int) -> Unit)? = null
     }
 
     private data class DeedEntry(
@@ -103,17 +117,25 @@ class JannahOverlayService : Service() {
     private var dismissCircle: TextView? = null
     private var isDismissVisible = false
 
-    // Expanded 150dp Circular Floating Tasbih widget (no scrim, no dim behind)
+    // Expanded Resizable Circular Floating Tasbih widget (no scrim, no dim behind)
     private var circularRoot: FrameLayout? = null
     private var circularParams: WindowManager.LayoutParams? = null
+    private var circleFrameView: FrameLayout? = null
     private var ringView: CircularTasbihRingView? = null
     private var circleContentLayout: LinearLayout? = null
     private var emojiTextView: TextView? = null
     private var dhikrTextView: TextView? = null
     private var counterTextView: TextView? = null
     private var targetTextView: TextView? = null
+    private var hintTextView: TextView? = null
+    private var closeEdgeButton: TextView? = null
+    private var switchEdgeButton: TextView? = null
+    private var enlargeEdgeButton: TextView? = null
+    private var shrinkEdgeButton: TextView? = null
     private var savedCircleX: Int? = null
     private var savedCircleY: Int? = null
+    private var currentCircleSizeDp: Int = DEFAULT_CIRCLE_SIZE_DP
+    private var resizeAnimator: ValueAnimator? = null
 
     private var currentDeedIndex = 0
     private var todayTotal = 0
@@ -137,6 +159,11 @@ class JannahOverlayService : Service() {
                 loadCounters()
                 updateBubbleBadge()
                 updateCircularViews(animateRing = true)
+                return START_STICKY
+            }
+            ACTION_RESIZE -> {
+                val targetDp = intent.getIntExtra(EXTRA_CIRCLE_SIZE_DP, DEFAULT_CIRCLE_SIZE_DP)
+                animateResizeToDp(targetDp, persist = true)
                 return START_STICKY
             }
         }
@@ -435,22 +462,61 @@ class JannahOverlayService : Service() {
         if (circularRoot != null) removeCircularPopup() else showCircularPopup()
     }
 
+    private fun effectiveMaxCircleSizeDp(): Int {
+        val (sw, sh) = screenMetrics()
+        val density = resources.displayMetrics.density.coerceAtLeast(1f)
+        val screenMinDp = (sw.coerceAtMost(sh) / density - 44f).toInt()
+        return screenMinDp.coerceIn(MIN_CIRCLE_SIZE_DP, MAX_CIRCLE_SIZE_DP)
+    }
+
+    private fun computeLayoutMetrics(circleSizeDp: Int): CircleLayoutMetrics {
+        val maxDp = effectiveMaxCircleSizeDp()
+        val clampedDp = circleSizeDp.coerceIn(MIN_CIRCLE_SIZE_DP, maxDp)
+        val scale = clampedDp / DEFAULT_CIRCLE_SIZE_DP.toFloat()
+        val circlePx = dp(clampedDp)
+        val btnPx = dpF(25f * scale.coerceIn(0.88f, 1.32f)).roundToInt()
+        val frameExtraPx = (btnPx * 0.72f).roundToInt().coerceAtLeast(dp(16))
+        val framePx = circlePx + frameExtraPx
+        val centerPx = framePx / 2f
+        val circleRadiusPx = circlePx / 2f
+        val rimMarginPx = (centerPx - circleRadiusPx * 0.72f - btnPx / 2f).roundToInt().coerceAtLeast(0)
+        return CircleLayoutMetrics(
+            clampedDp = clampedDp,
+            maxDp = maxDp,
+            scale = scale,
+            circlePx = circlePx,
+            framePx = framePx,
+            btnPx = btnPx,
+            rimMarginPx = rimMarginPx
+        )
+    }
+
+    private data class CircleLayoutMetrics(
+        val clampedDp: Int,
+        val maxDp: Int,
+        val scale: Float,
+        val circlePx: Int,
+        val framePx: Int,
+        val btnPx: Int,
+        val rimMarginPx: Int
+    )
+
     private fun showCircularPopup() {
         if (circularRoot != null) return
         loadCounters()
         bubbleView?.visibility = View.GONE
 
-        val frameSize = dp(168)
-        val circleSize = dp(152)
+        val m = computeLayoutMetrics(currentCircleSizeDp)
+        currentCircleSizeDp = m.clampedDp
 
-        // Root transparent frame (LTR layout coordinates so rim buttons sit on Top-Left & Bottom-Left)
+        // Root transparent frame (LTR layout coordinates so rim buttons sit cleanly on all 4 corners)
         val root = FrameLayout(this).apply {
             layoutDirection = View.LAYOUT_DIRECTION_LTR
             clipChildren = false
             clipToPadding = false
         }
 
-        // Main 152dp 100%-opaque emerald circle container with true circular elevation shadow
+        // Main resizable 100%-opaque emerald circle container with true circular elevation shadow
         val circleFrame = FrameLayout(this).apply {
             elevation = dpF(12f)
             outlineProvider = object : ViewOutlineProvider() {
@@ -460,6 +526,7 @@ class JannahOverlayService : Service() {
             }
             clipToOutline = true
         }
+        circleFrameView = circleFrame
 
         val customRing = CircularTasbihRingView(this)
         circleFrame.addView(
@@ -471,39 +538,32 @@ class JannahOverlayService : Service() {
         )
         ringView = customRing
 
-        // Centered vertical content inside the 152dp circle
+        // Centered vertical content inside the circle
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutDirection = View.LAYOUT_DIRECTION_RTL
             gravity = Gravity.CENTER
-            setPadding(dp(18), dp(14), dp(18), dp(12))
         }
 
         val emojiTv = TextView(this).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
             gravity = Gravity.CENTER
             includeFontPadding = false
         }
         val dhikrTv = TextView(this).apply {
             setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.2f)
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
-            setLineSpacing(dpF(1f), 1.05f)
-            setPadding(0, dp(3), 0, dp(3))
         }
         val countTv = TextView(this).apply {
             setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 19f)
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             includeFontPadding = false
         }
         val targetTv = TextView(this).apply {
             setTextColor(Color.parseColor("#FFD8BE74"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             includeFontPadding = false
@@ -511,10 +571,8 @@ class JannahOverlayService : Service() {
         val hintTv = TextView(this).apply {
             text = "سبّح"
             setTextColor(Color.parseColor("#FF89A899"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f)
             gravity = Gravity.CENTER
             includeFontPadding = false
-            setPadding(0, dp(1), 0, 0)
         }
 
         content.addView(emojiTv)
@@ -536,18 +594,18 @@ class JannahOverlayService : Service() {
         dhikrTextView = dhikrTv
         counterTextView = countTv
         targetTextView = targetTv
+        hintTextView = hintTv
 
         root.addView(
             circleFrame,
-            FrameLayout.LayoutParams(circleSize, circleSize, Gravity.CENTER)
+            FrameLayout.LayoutParams(m.circlePx, m.circlePx, Gravity.CENTER)
         )
 
-        // Helper for the two 25dp mini circular edge buttons on the left rim (× and ⇄)
-        fun createMiniEdgeButton(symbol: String, textSizeSp: Float, textColorHex: String): TextView {
+        // Helper for the mini circular rim buttons (✕, ⇄ on Left; +, − on Right)
+        fun createMiniEdgeButton(symbol: String, textColorHex: String): TextView {
             return TextView(this).apply {
                 text = symbol
                 setTextColor(Color.parseColor(textColorHex))
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, textSizeSp)
                 typeface = Typeface.DEFAULT_BOLD
                 gravity = Gravity.CENTER
                 includeFontPadding = false
@@ -560,52 +618,71 @@ class JannahOverlayService : Service() {
             }
         }
 
-        val btnSize = dp(25)
-        val rimOffset = dp(15)
-
-        // 1. Top-Left Rim Button: Minimize (×)
-        val closeEdgeBtn = createMiniEdgeButton("✕", 11.5f, "#FFE8F0EC").apply {
+        // 1. Top-Left Rim Button: Minimize (✕)
+        val closeEdgeBtn = createMiniEdgeButton("✕", "#FFE8F0EC").apply {
             setOnClickListener { v ->
                 triggerHaptic(v)
                 removeCircularPopup()
             }
         }
+        closeEdgeButton = closeEdgeBtn
         root.addView(
             closeEdgeBtn,
-            FrameLayout.LayoutParams(btnSize, btnSize, Gravity.TOP or Gravity.LEFT).apply {
-                leftMargin = rimOffset
-                topMargin = rimOffset
-            }
+            FrameLayout.LayoutParams(m.btnPx, m.btnPx, Gravity.TOP or Gravity.LEFT)
         )
 
         // 2. Bottom-Left Rim Button: Switch Dhikr (⇄)
-        val switchEdgeBtn = createMiniEdgeButton("⇄", 12.5f, "#FFE5C158").apply {
+        val switchEdgeBtn = createMiniEdgeButton("⇄", "#FFE5C158").apply {
             setOnClickListener { v ->
                 triggerHaptic(v)
                 switchDeed(1)
             }
         }
+        switchEdgeButton = switchEdgeBtn
         root.addView(
             switchEdgeBtn,
-            FrameLayout.LayoutParams(btnSize, btnSize, Gravity.BOTTOM or Gravity.LEFT).apply {
-                leftMargin = rimOffset
-                bottomMargin = rimOffset
+            FrameLayout.LayoutParams(m.btnPx, m.btnPx, Gravity.BOTTOM or Gravity.LEFT)
+        )
+
+        // 3. Top-Right Rim Button: Enlarge (+)
+        val enlargeEdgeBtn = createMiniEdgeButton("+", "#FFE5C158").apply {
+            setOnClickListener { v ->
+                triggerHaptic(v)
+                animateResizeToDp(currentCircleSizeDp + RESIZE_STEP_DP, persist = true)
             }
+        }
+        enlargeEdgeButton = enlargeEdgeBtn
+        root.addView(
+            enlargeEdgeBtn,
+            FrameLayout.LayoutParams(m.btnPx, m.btnPx, Gravity.TOP or Gravity.RIGHT)
+        )
+
+        // 4. Bottom-Right Rim Button: Shrink (−)
+        val shrinkEdgeBtn = createMiniEdgeButton("−", "#FFE8F0EC").apply {
+            setOnClickListener { v ->
+                triggerHaptic(v)
+                animateResizeToDp(currentCircleSizeDp - RESIZE_STEP_DP, persist = true)
+            }
+        }
+        shrinkEdgeButton = shrinkEdgeBtn
+        root.addView(
+            shrinkEdgeBtn,
+            FrameLayout.LayoutParams(m.btnPx, m.btnPx, Gravity.BOTTOM or Gravity.RIGHT)
         )
 
         // Initial position near the bubble (clamped cleanly inside screen bounds)
         val (screenW, screenH) = screenMetrics()
-        val defaultX = (bubbleParams?.x ?: (screenW - frameSize - dp(10)))
+        val defaultX = (bubbleParams?.x ?: (screenW - m.framePx - dp(10)))
             .let { bx ->
-                if (bx > screenW / 2) (screenW - frameSize - dp(8))
+                if (bx > screenW / 2) (screenW - m.framePx - dp(8))
                 else dp(8)
             }
         val defaultY = ((bubbleParams?.y ?: (screenH / 3)) - dp(44))
-            .coerceIn(dp(36), (screenH - frameSize - dp(48)).coerceAtLeast(dp(36)))
+            .coerceIn(dp(36), (screenH - m.framePx - dp(48)).coerceAtLeast(dp(36)))
 
         val params = WindowManager.LayoutParams(
-            frameSize,
-            frameSize,
+            m.framePx,
+            m.framePx,
             overlayWindowType(),
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
@@ -613,8 +690,8 @@ class JannahOverlayService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.LEFT
-            x = savedCircleX?.coerceIn(0, (screenW - frameSize).coerceAtLeast(0)) ?: defaultX
-            y = savedCircleY?.coerceIn(dp(24), (screenH - frameSize - dp(24)).coerceAtLeast(dp(24))) ?: defaultY
+            x = savedCircleX?.coerceIn(0, (screenW - m.framePx).coerceAtLeast(0)) ?: defaultX
+            y = savedCircleY?.coerceIn(dp(20), (screenH - m.framePx - dp(20)).coerceAtLeast(dp(20))) ?: defaultY
         }
 
         // Collapse back to 56dp bubble on outside touch
@@ -627,8 +704,9 @@ class JannahOverlayService : Service() {
             }
         }
 
-        // Unified Gesture Handler on the 152dp Circle:
-        // Tap (+1 + bounce + floating +1), Long-Press (reset cycle), Horizontal Swipe (switch Dhikr), or Drag!
+        // Unified Gesture Handler on the Circle:
+        // Tap (+1 + bounce + floating +1), Long-Press (reset cycle), Horizontal Swipe (switch Dhikr),
+        // Drag (move around screen), or Two-Finger Pinch (smooth resize)!
         var downRawX = 0f
         var downRawY = 0f
         var startWinX = 0
@@ -636,17 +714,56 @@ class JannahOverlayService : Service() {
         var downTime = 0L
         var isDraggingCircle = false
         var longPressTriggered = false
+        var isPinching = false
+        var pinchFloatDp = currentCircleSizeDp.toFloat()
 
         val longPressRunnable = Runnable {
-            if (!isDraggingCircle && circularRoot != null) {
+            if (!isDraggingCircle && !isPinching && circularRoot != null) {
                 longPressTriggered = true
                 triggerStrongHaptic(circleFrame)
                 resetCurrentCycle()
             }
         }
 
+        val scaleDetector = ScaleGestureDetector(
+            this,
+            object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                override fun onScaleBegin(detector: ScaleGestureDetector): Boolean {
+                    resizeAnimator?.cancel()
+                    mainHandler.removeCallbacks(longPressRunnable)
+                    isPinching = true
+                    isDraggingCircle = false
+                    pinchFloatDp = currentCircleSizeDp.toFloat()
+                    circleFrame.animate().scaleX(1f).scaleY(1f).setDuration(40).start()
+                    return true
+                }
+
+                override fun onScale(detector: ScaleGestureDetector): Boolean {
+                    val maxDp = effectiveMaxCircleSizeDp().toFloat()
+                    pinchFloatDp = (pinchFloatDp * detector.scaleFactor)
+                        .coerceIn(MIN_CIRCLE_SIZE_DP.toFloat(), maxDp)
+                    applyCircleSizeDp(pinchFloatDp.roundToInt(), anchorToCenter = true)
+                    return true
+                }
+
+                override fun onScaleEnd(detector: ScaleGestureDetector) {
+                    saveCircleSizeDp(currentCircleSizeDp)
+                    mainHandler.post { onSizeUpdatedListener?.invoke(currentCircleSizeDp) }
+                }
+            }
+        )
+
         circleFrame.setOnTouchListener { _, event ->
             val lp = circularParams ?: return@setOnTouchListener false
+            scaleDetector.onTouchEvent(event)
+
+            if (event.pointerCount > 1) {
+                mainHandler.removeCallbacks(longPressRunnable)
+                isPinching = true
+                isDraggingCircle = false
+                return@setOnTouchListener true
+            }
+
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     downRawX = event.rawX
@@ -656,11 +773,13 @@ class JannahOverlayService : Service() {
                     downTime = System.currentTimeMillis()
                     isDraggingCircle = false
                     longPressTriggered = false
+                    isPinching = false
                     circleFrame.animate().scaleX(0.96f).scaleY(0.96f).setDuration(70).start()
                     mainHandler.postDelayed(longPressRunnable, 520L)
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
+                    if (isPinching) return@setOnTouchListener true
                     val dx = event.rawX - downRawX
                     val dy = event.rawY - downRawY
                     val absDx = abs(dx)
@@ -684,8 +803,10 @@ class JannahOverlayService : Service() {
 
                     if (isDraggingCircle) {
                         val (sw, sh) = screenMetrics()
-                        lp.x = (startWinX + dx.toInt()).coerceIn(0, (sw - frameSize).coerceAtLeast(0))
-                        lp.y = (startWinY + dy.toInt()).coerceIn(dp(20), (sh - frameSize - dp(20)).coerceAtLeast(dp(20)))
+                        val winW = lp.width.coerceAtLeast(1)
+                        val winH = lp.height.coerceAtLeast(1)
+                        lp.x = (startWinX + dx.toInt()).coerceIn(0, (sw - winW).coerceAtLeast(0))
+                        lp.y = (startWinY + dy.toInt()).coerceIn(dp(20), (sh - winH - dp(20)).coerceAtLeast(dp(20)))
                         savedCircleX = lp.x
                         savedCircleY = lp.y
                         try {
@@ -696,6 +817,11 @@ class JannahOverlayService : Service() {
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     mainHandler.removeCallbacks(longPressRunnable)
+                    if (isPinching) {
+                        isPinching = false
+                        circleFrame.animate().scaleX(1f).scaleY(1f).setDuration(80).start()
+                        return@setOnTouchListener true
+                    }
                     val dx = event.rawX - downRawX
                     val dy = event.rawY - downRawY
                     val absDx = abs(dx)
@@ -721,9 +847,10 @@ class JannahOverlayService : Service() {
             }
         }
 
-        windowManager.addView(root, params)
         circularRoot = root
         circularParams = params
+        applyCircleSizeDp(currentCircleSizeDp, anchorToCenter = false, pushLayoutUpdate = false)
+        windowManager.addView(root, params)
         updateCircularViews(animateRing = false)
 
         // Smooth pop-in entrance animation
@@ -738,7 +865,153 @@ class JannahOverlayService : Service() {
             .setInterpolator(DecelerateInterpolator())
             .start()
     }
+
+    private fun animateResizeToDp(targetDp: Int, persist: Boolean = true) {
+        val maxDp = effectiveMaxCircleSizeDp()
+        val clampedTarget = targetDp.coerceIn(MIN_CIRCLE_SIZE_DP, maxDp)
+        if (persist) {
+            saveCircleSizeDp(clampedTarget)
+            mainHandler.post { onSizeUpdatedListener?.invoke(clampedTarget) }
+        }
+        val root = circularRoot
+        if (root == null) {
+            currentCircleSizeDp = clampedTarget
+            return
+        }
+        resizeAnimator?.cancel()
+        val startDp = currentCircleSizeDp
+        if (startDp == clampedTarget) {
+            applyCircleSizeDp(clampedTarget, anchorToCenter = true)
+            return
+        }
+        resizeAnimator = ValueAnimator.ofInt(startDp, clampedTarget).apply {
+            duration = 190L
+            interpolator = DecelerateInterpolator()
+            addUpdateListener { anim ->
+                if (circularRoot != null) {
+                    applyCircleSizeDp(anim.animatedValue as Int, anchorToCenter = true)
+                }
+            }
+            start()
+        }
+    }
+
+    private fun applyCircleSizeDp(
+        sizeDp: Int,
+        anchorToCenter: Boolean,
+        pushLayoutUpdate: Boolean = true
+    ) {
+        val m = computeLayoutMetrics(sizeDp)
+        currentCircleSizeDp = m.clampedDp
+        val scale = m.scale
+
+        circleFrameView?.let { frame ->
+            (frame.layoutParams as? FrameLayout.LayoutParams)?.apply {
+                width = m.circlePx
+                height = m.circlePx
+            }
+            frame.invalidateOutline()
+            frame.requestLayout()
+        }
+
+        circleContentLayout?.setPadding(
+            dpF(18f * scale).roundToInt(),
+            dpF(13f * scale).roundToInt(),
+            dpF(18f * scale).roundToInt(),
+            dpF(11f * scale).roundToInt()
+        )
+        emojiTextView?.setTextSize(TypedValue.COMPLEX_UNIT_DIP, (17f * scale).coerceIn(13f, 26f))
+        dhikrTextView?.apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_DIP, (12.2f * scale).coerceIn(9.4f, 18.5f))
+            setLineSpacing(dpF(1f * scale), 1.04f)
+            val vPad = dpF(2.5f * scale).roundToInt()
+            setPadding(0, vPad, 0, vPad)
+        }
+        counterTextView?.setTextSize(TypedValue.COMPLEX_UNIT_DIP, (19f * scale).coerceIn(14.5f, 29f))
+        targetTextView?.setTextSize(TypedValue.COMPLEX_UNIT_DIP, (10f * scale).coerceIn(8.2f, 15f))
+        hintTextView?.apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_DIP, (9.5f * scale).coerceIn(7.8f, 14f))
+            setPadding(0, dpF(1f * scale).roundToInt(), 0, 0)
+        }
+
+        val btnFontScale = scale.coerceIn(0.88f, 1.3f)
+        closeEdgeButton?.apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11.5f * btnFontScale)
+            (layoutParams as? FrameLayout.LayoutParams)?.apply {
+                width = m.btnPx
+                height = m.btnPx
+                leftMargin = m.rimMarginPx
+                topMargin = m.rimMarginPx
+            }
+            requestLayout()
+        }
+        switchEdgeButton?.apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f * btnFontScale)
+            (layoutParams as? FrameLayout.LayoutParams)?.apply {
+                width = m.btnPx
+                height = m.btnPx
+                leftMargin = m.rimMarginPx
+                bottomMargin = m.rimMarginPx
+            }
+            requestLayout()
+        }
+        enlargeEdgeButton?.apply {
+            val canGrow = m.clampedDp < m.maxDp
+            isEnabled = canGrow
+            alpha = if (canGrow) 1f else 0.38f
+            setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f * btnFontScale)
+            (layoutParams as? FrameLayout.LayoutParams)?.apply {
+                width = m.btnPx
+                height = m.btnPx
+                rightMargin = m.rimMarginPx
+                topMargin = m.rimMarginPx
+            }
+            requestLayout()
+        }
+        shrinkEdgeButton?.apply {
+            val canShrink = m.clampedDp > MIN_CIRCLE_SIZE_DP
+            isEnabled = canShrink
+            alpha = if (canShrink) 1f else 0.38f
+            setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f * btnFontScale)
+            (layoutParams as? FrameLayout.LayoutParams)?.apply {
+                width = m.btnPx
+                height = m.btnPx
+                rightMargin = m.rimMarginPx
+                bottomMargin = m.rimMarginPx
+            }
+            requestLayout()
+        }
+
+        val lp = circularParams ?: return
+        val oldW = if (lp.width > 0) lp.width else m.framePx
+        val oldH = if (lp.height > 0) lp.height else m.framePx
+        if (anchorToCenter) {
+            val cx = lp.x + oldW / 2
+            val cy = lp.y + oldH / 2
+            lp.x = cx - m.framePx / 2
+            lp.y = cy - m.framePx / 2
+        }
+        lp.width = m.framePx
+        lp.height = m.framePx
+
+        val (sw, sh) = screenMetrics()
+        val safeMarginY = dp(20)
+        lp.x = lp.x.coerceIn(0, (sw - m.framePx).coerceAtLeast(0))
+        lp.y = lp.y.coerceIn(safeMarginY, (sh - m.framePx - safeMarginY).coerceAtLeast(safeMarginY))
+        savedCircleX = lp.x
+        savedCircleY = lp.y
+
+        if (pushLayoutUpdate) {
+            circularRoot?.let { root ->
+                try {
+                    windowManager.updateViewLayout(root, lp)
+                } catch (_: Exception) {}
+            }
+        }
+    }
+
     private fun playBounceAndFloatingPlusOne(circleFrame: FrameLayout) {
+        val scale = currentCircleSizeDp / DEFAULT_CIRCLE_SIZE_DP.toFloat()
         circleFrame.animate()
             .scaleX(1.035f)
             .scaleY(1.035f)
@@ -751,21 +1024,21 @@ class JannahOverlayService : Service() {
         val plusOne = TextView(this).apply {
             text = "+1"
             setTextColor(Color.parseColor("#FFF7D97E"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            setTextSize(TypedValue.COMPLEX_UNIT_DIP, (12.5f * scale).coerceIn(10.5f, 18f))
             typeface = Typeface.DEFAULT_BOLD
-            setShadowLayer(dpF(6f), 0f, 0f, Color.parseColor("#CCF5C84C"))
+            setShadowLayer(dpF(6f * scale), 0f, 0f, Color.parseColor("#CCF5C84C"))
         }
         val lp = FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.WRAP_CONTENT,
             FrameLayout.LayoutParams.WRAP_CONTENT,
             Gravity.BOTTOM or Gravity.RIGHT
         ).apply {
-            rightMargin = dp(26)
-            bottomMargin = dp(24)
+            rightMargin = dpF(26f * scale).roundToInt()
+            bottomMargin = dpF(24f * scale).roundToInt()
         }
         circleFrame.addView(plusOne, lp)
         plusOne.animate()
-            .translationY(-dpF(26f))
+            .translationY(-dpF(26f * scale))
             .alpha(0f)
             .setDuration(460)
             .setInterpolator(DecelerateInterpolator())
@@ -804,6 +1077,8 @@ class JannahOverlayService : Service() {
     }
 
     private fun removeCircularPopup() {
+        resizeAnimator?.cancel()
+        resizeAnimator = null
         circularRoot?.let {
             try {
                 windowManager.removeView(it)
@@ -811,12 +1086,18 @@ class JannahOverlayService : Service() {
         }
         circularRoot = null
         circularParams = null
+        circleFrameView = null
         ringView = null
         circleContentLayout = null
         emojiTextView = null
         dhikrTextView = null
         counterTextView = null
         targetTextView = null
+        hintTextView = null
+        closeEdgeButton = null
+        switchEdgeButton = null
+        enlargeEdgeButton = null
+        shrinkEdgeButton = null
         bubbleView?.visibility = View.VISIBLE
     }
 
@@ -893,6 +1174,9 @@ class JannahOverlayService : Service() {
 
     private fun loadCounters() {
         val prefs = getSharedPreferences(FLUTTER_PREFS_NAME, Context.MODE_PRIVATE)
+        currentCircleSizeDp = prefs.getLong(KEY_CIRCLE_SIZE_DP, DEFAULT_CIRCLE_SIZE_DP.toLong())
+            .toInt()
+            .coerceIn(MIN_CIRCLE_SIZE_DP, effectiveMaxCircleSizeDp())
         currentDeedIndex = prefs.getLong(KEY_DEED_INDEX, 0L).toInt().coerceIn(0, deeds.size - 1)
         val isSameDay = (prefs.getString(KEY_DAY, "") ?: "") == todayDayKey()
         val todayCats = if (isSameDay) parseJsonIntMap(prefs.getString(KEY_TODAY_CAT, null)) else mutableMapOf()
@@ -968,6 +1252,14 @@ class JannahOverlayService : Service() {
             .putLong(KEY_DEED_INDEX, currentDeedIndex.toLong())
             .apply()
 
+    private fun saveCircleSizeDp(sizeDp: Int) {
+        val clamped = sizeDp.coerceIn(MIN_CIRCLE_SIZE_DP, effectiveMaxCircleSizeDp())
+        getSharedPreferences(FLUTTER_PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putLong(KEY_CIRCLE_SIZE_DP, clamped.toLong())
+            .apply()
+    }
+
     private fun saveOverlayEnabled(enabled: Boolean) =
         getSharedPreferences(FLUTTER_PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
@@ -1030,10 +1322,23 @@ class JannahOverlayService : Service() {
             color = Color.parseColor("#FFFFEEB0")
         }
 
+        private var ringScale = 1f
+        private var ringInsetPx = dpF(8.5f)
+        private var tipDotRadiusPx = dpF(2.4f)
+
         override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
             super.onSizeChanged(w, h, oldw, oldh)
             if (w > 0 && h > 0) {
-                val r = (w.coerceAtMost(h) / 2f).coerceAtLeast(1f)
+                val diameter = w.coerceAtMost(h)
+                ringScale = (diameter / dpF(DEFAULT_CIRCLE_SIZE_DP.toFloat())).coerceIn(0.75f, 1.55f)
+                outerBorderPaint.strokeWidth = dpF(1.8f * ringScale)
+                trackPaint.strokeWidth = dpF(4f * ringScale)
+                glowArcPaint.strokeWidth = dpF(9.5f * ringScale)
+                goldArcPaint.strokeWidth = dpF(4.2f * ringScale)
+                ringInsetPx = dpF(8.5f * ringScale)
+                tipDotRadiusPx = dpF(2.4f * ringScale)
+
+                val r = (diameter / 2f).coerceAtLeast(1f)
                 bgPaint.shader = android.graphics.RadialGradient(
                     w / 2f,
                     h * 0.38f,
@@ -1085,7 +1390,7 @@ class JannahOverlayService : Service() {
             canvas.drawCircle(cx, cy, radius - borderHalf, outerBorderPaint)
 
             // 3. Inner Track & Glowing Golden Progress Arc
-            val inset = dpF(8.5f)
+            val inset = ringInsetPx
             arcRect.set(inset, inset, w - inset, h - inset)
             canvas.drawOval(arcRect, trackPaint)
 
@@ -1100,7 +1405,7 @@ class JannahOverlayService : Service() {
                 val arcRadius = (w - 2f * inset) / 2f
                 val tipX = cx + (arcRadius * kotlin.math.cos(endRad)).toFloat()
                 val tipY = cy + (arcRadius * kotlin.math.sin(endRad)).toFloat()
-                canvas.drawCircle(tipX, tipY, dpF(2.4f), tipDotPaint)
+                canvas.drawCircle(tipX, tipY, tipDotRadiusPx, tipDotPaint)
             }
         }
     }

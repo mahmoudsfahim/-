@@ -112,6 +112,11 @@ class MainActivity : AudioServiceActivity() {
                 overlayChannel.invokeMethod("onOverlayCountChanged", null)
             } catch (_: Exception) {}
         }
+        JannahOverlayService.onSizeUpdatedListener = { sizeDp ->
+            try {
+                overlayChannel.invokeMethod("onOverlaySizeChanged", sizeDp)
+            } catch (_: Exception) {}
+        }
         overlayChannel.setMethodCallHandler { call, result ->
                 when (call.method) {
                     "hasPermission" -> result.success(Settings.canDrawOverlays(this))
@@ -145,6 +150,20 @@ class MainActivity : AudioServiceActivity() {
                         }
                         result.success(true)
                     }
+                    "resizeOverlay" -> {
+                        val sizeDp = call.argument<Int>("sizeDp") ?: JannahOverlayService.DEFAULT_CIRCLE_SIZE_DP
+                        if (JannahOverlayService.isRunning) {
+                            try {
+                                startService(
+                                    Intent(this, JannahOverlayService::class.java).apply {
+                                        action = JannahOverlayService.ACTION_RESIZE
+                                        putExtra(JannahOverlayService.EXTRA_CIRCLE_SIZE_DP, sizeDp)
+                                    }
+                                )
+                            } catch (_: Exception) {}
+                        }
+                        result.success(true)
+                    }
                     else -> result.notImplemented()
                 }
             }
@@ -152,6 +171,7 @@ class MainActivity : AudioServiceActivity() {
 
     override fun onDestroy() {
         JannahOverlayService.onCountUpdatedListener = null
+        JannahOverlayService.onSizeUpdatedListener = null
         super.onDestroy()
     }
 

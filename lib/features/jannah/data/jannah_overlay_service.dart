@@ -12,20 +12,44 @@ class JannahOverlayService {
 
   static const MethodChannel _channel = MethodChannel('com.jood.quran/jannah_overlay');
   static VoidCallback? _onCountChanged;
+  static ValueChanged<int>? _onSizeChanged;
   static bool _handlerRegistered = false;
+
+  static const int minCircleSizeDp = 120;
+  static const int defaultCircleSizeDp = 152;
+  static const int maxCircleSizeDp = 228;
+  static const int smallPresetDp = 124;
+  static const int mediumPresetDp = 152;
+  static const int largePresetDp = 196;
 
   static void registerCountChangedCallback(VoidCallback? callback) {
     _onCountChanged = callback;
+    _ensureHandlerRegistered();
+  }
+
+  static void registerSizeChangedCallback(ValueChanged<int>? callback) {
+    _onSizeChanged = callback;
+    _ensureHandlerRegistered();
+  }
+
+  static void _ensureHandlerRegistered() {
     if (!isSupported || _handlerRegistered) return;
     _handlerRegistered = true;
     _channel.setMethodCallHandler((call) async {
       if (call.method == 'onOverlayCountChanged') {
         _onCountChanged?.call();
+      } else if (call.method == 'onOverlaySizeChanged') {
+        final size = call.arguments;
+        if (size is int) {
+          _onSizeChanged?.call(size.clamp(minCircleSizeDp, maxCircleSizeDp));
+        }
       }
       return null;
     });
   }
+
   static const String _prefEnabledKey = 'jannah_overlay_enabled';
+  static const String _prefCircleSizeKey = 'jannah_overlay_circle_size_dp';
 
   /// System overlay bubbles are only supported on Android.
   static bool get isSupported =>
@@ -80,6 +104,16 @@ class JannahOverlayService {
     if (!isSupported) return;
     try {
       await _channel.invokeMethod<bool>('refreshOverlay');
+    } catch (_) {}
+  }
+
+  static Future<void> resizeIfRunning(int sizeDp) async {
+    if (!isSupported) return;
+    try {
+      await _channel.invokeMethod<bool>(
+        'resizeOverlay',
+        {'sizeDp': sizeDp.clamp(minCircleSizeDp, maxCircleSizeDp)},
+      );
     } catch (_) {}
   }
 
@@ -188,4 +222,45 @@ class JannahOverlayNotifier extends StateNotifier<bool> {
 final jannahOverlayEnabledProvider =
     StateNotifierProvider<JannahOverlayNotifier, bool>((ref) {
   return JannahOverlayNotifier();
+});
+
+class JannahOverlaySizeNotifier extends StateNotifier<int> {
+  JannahOverlaySizeNotifier() : super(JannahOverlayService.defaultCircleSizeDp) {
+    loadSavedSize();
+    JannahOverlayService.registerSizeChangedCallback((sizeDp) {
+      if (mounted) state = sizeDp;
+    });
+  }
+
+  Future<void> loadSavedSize() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.reload();
+      final saved = prefs.getInt(JannahOverlayService._prefCircleSizeKey);
+      if (saved != null && mounted) {
+        state = saved.clamp(
+          JannahOverlayService.minCircleSizeDp,
+          JannahOverlayService.maxCircleSizeDp,
+        );
+      }
+    } catch (_) {}
+  }
+
+  Future<void> setSizeDp(int sizeDp) async {
+    final clamped = sizeDp.clamp(
+      JannahOverlayService.minCircleSizeDp,
+      JannahOverlayService.maxCircleSizeDp,
+    );
+    if (mounted) state = clamped;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setInt(JannahOverlayService._prefCircleSizeKey, clamped);
+    } catch (_) {}
+    await JannahOverlayService.resizeIfRunning(clamped);
+  }
+}
+
+final jannahOverlaySizeProvider =
+    StateNotifierProvider<JannahOverlaySizeNotifier, int>((ref) {
+  return JannahOverlaySizeNotifier();
 });

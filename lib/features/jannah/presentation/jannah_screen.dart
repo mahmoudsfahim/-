@@ -28,6 +28,7 @@ class _JannahScreenState extends ConsumerState<JannahScreen>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(jannahProvider.notifier).reloadFromStorage();
       ref.read(jannahOverlayEnabledProvider.notifier).syncFromNative();
+      ref.read(jannahOverlaySizeProvider.notifier).loadSavedSize();
     });
   }
 
@@ -42,6 +43,7 @@ class _JannahScreenState extends ConsumerState<JannahScreen>
     if (state == AppLifecycleState.resumed) {
       ref.read(jannahProvider.notifier).reloadFromStorage();
       ref.read(jannahOverlayEnabledProvider.notifier).syncFromNative();
+      ref.read(jannahOverlaySizeProvider.notifier).loadSavedSize();
     }
   }
   String? _lastCelebratedDeedId;
@@ -278,6 +280,7 @@ class _JannahScreenState extends ConsumerState<JannahScreen>
                 Builder(
                   builder: (context) {
                     final overlayOn = ref.watch(jannahOverlayEnabledProvider);
+                    final circleSizeDp = ref.watch(jannahOverlaySizeProvider);
                     return AnimatedContainer(
                       duration: const Duration(milliseconds: 240),
                       curve: Curves.easeOut,
@@ -294,28 +297,45 @@ class _JannahScreenState extends ConsumerState<JannahScreen>
                             ? [BoxShadow(color: AppColors.gold.withValues(alpha: 0.18), blurRadius: 10, offset: const Offset(0, 2))]
                             : null,
                       ),
-                      child: SwitchListTile(
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                        secondary: Icon(
-                          Icons.bubble_chart_rounded,
-                          color: overlayOn ? AppColors.gold : AppColors.adaptiveSecondaryText(isDark),
-                        ),
-                        title: const Text(
-                          'الأيقونة العائمة للتسبيح السريع',
-                          style: TextStyle(fontFamily: 'Cairo', fontSize: 13.5, fontWeight: FontWeight.bold),
-                        ),
-                        subtitle: Text(
-                          overlayOn
-                              ? 'مفعّلة الآن • تظهر فقاعة التسبيح فوق التطبيقات'
-                              : 'إظهار فقاعة تسبيح عائمة فوق التطبيقات الأخرى (اختياري)',
-                          style: const TextStyle(fontFamily: 'Cairo', fontSize: 11),
-                        ),
-                        value: overlayOn,
-                        activeThumbColor: AppColors.gold,
-                        onChanged: (val) async {
-                          HapticFeedback.selectionClick();
-                          await ref.read(jannahOverlayEnabledProvider.notifier).setEnabled(context, val);
-                        },
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          SwitchListTile(
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                            secondary: Icon(
+                              Icons.bubble_chart_rounded,
+                              color: overlayOn ? AppColors.gold : AppColors.adaptiveSecondaryText(isDark),
+                            ),
+                            title: const Text(
+                              'الأيقونة العائمة للتسبيح السريع',
+                              style: TextStyle(fontFamily: 'Cairo', fontSize: 13.5, fontWeight: FontWeight.bold),
+                            ),
+                            subtitle: Text(
+                              overlayOn
+                                  ? 'مفعّلة الآن • يمكنك تغيير حجم الدائرة من أزرار + / − أو بالقرص بإصبعين'
+                                  : 'إظهار فقاعة تسبيح عائمة فوق التطبيقات الأخرى (اختياري)',
+                              style: const TextStyle(fontFamily: 'Cairo', fontSize: 11),
+                            ),
+                            value: overlayOn,
+                            activeThumbColor: AppColors.gold,
+                            onChanged: (val) async {
+                              HapticFeedback.selectionClick();
+                              await ref.read(jannahOverlayEnabledProvider.notifier).setEnabled(context, val);
+                            },
+                          ),
+                          if (overlayOn)
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+                              child: _OverlaySizePresetRow(
+                                currentSizeDp: circleSizeDp,
+                                isDark: isDark,
+                                onSelectSize: (sizeDp) {
+                                  HapticFeedback.selectionClick();
+                                  ref.read(jannahOverlaySizeProvider.notifier).setSizeDp(sizeDp);
+                                },
+                              ),
+                            ),
+                        ],
                       ),
                     );
                   },
@@ -1168,6 +1188,210 @@ class _GharsCategoryCard extends StatelessWidget {
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+class _OverlaySizePresetRow extends StatelessWidget {
+  final int currentSizeDp;
+  final bool isDark;
+  final ValueChanged<int> onSelectSize;
+
+  const _OverlaySizePresetRow({
+    required this.currentSizeDp,
+    required this.isDark,
+    required this.onSelectSize,
+  });
+
+  static const _presets = [
+    ('صغير', JannahOverlayService.smallPresetDp),
+    ('متوسط', JannahOverlayService.mediumPresetDp),
+    ('كبير', JannahOverlayService.largePresetDp),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final canShrink = currentSizeDp > JannahOverlayService.minCircleSizeDp;
+    final canEnlarge = currentSizeDp < JannahOverlayService.maxCircleSizeDp;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: isDark
+            ? Colors.black.withValues(alpha: 0.22)
+            : AppColors.surfaceWarmLight.withValues(alpha: 0.65),
+        borderRadius: BorderRadius.circular(11),
+        border: Border.all(
+          color: AppColors.gold.withValues(alpha: isDark ? 0.24 : 0.3),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.photo_size_select_small_rounded,
+                size: 16,
+                color: AppColors.adaptiveHeading(isDark),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  'حجم الدائرة',
+                  style: TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.adaptivePrimaryText(isDark),
+                  ),
+                ),
+              ),
+              _StepButton(
+                icon: Icons.remove_rounded,
+                tooltip: 'تصغير الدائرة',
+                enabled: canShrink,
+                isDark: isDark,
+                onTap: () => onSelectSize(currentSizeDp - 18),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                child: Text(
+                  '$currentSizeDp',
+                  style: TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.adaptiveSecondaryText(isDark),
+                  ),
+                ),
+              ),
+              _StepButton(
+                icon: Icons.add_rounded,
+                tooltip: 'تكبير الدائرة',
+                enabled: canEnlarge,
+                isDark: isDark,
+                onTap: () => onSelectSize(currentSizeDp + 18),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final preset in _presets)
+                _SizeChip(
+                  label: preset.$1,
+                  selected: (currentSizeDp - preset.$2).abs() <= 6,
+                  isDark: isDark,
+                  onTap: () => onSelectSize(preset.$2),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SizeChip extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final bool isDark;
+  final VoidCallback onTap;
+
+  const _SizeChip({
+    required this.label,
+    required this.selected,
+    required this.isDark,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+        decoration: BoxDecoration(
+          gradient: selected ? AppColors.vibrantGoldGradient : null,
+          color: selected
+              ? null
+              : (isDark
+                  ? Colors.white.withValues(alpha: 0.07)
+                  : Colors.white.withValues(alpha: 0.85)),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: selected
+                ? AppColors.accentGoldDark
+                : AppColors.gold.withValues(alpha: 0.25),
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontFamily: 'Cairo',
+            fontSize: 11,
+            fontWeight: FontWeight.bold,
+            color: selected
+                ? AppColors.primaryDeepEmerald
+                : AppColors.adaptivePrimaryText(isDark),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _StepButton extends StatelessWidget {
+  final IconData icon;
+  final String tooltip;
+  final bool enabled;
+  final bool isDark;
+  final VoidCallback onTap;
+
+  const _StepButton({
+    required this.icon,
+    required this.tooltip,
+    required this.enabled,
+    required this.isDark,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        onTap: enabled ? onTap : null,
+        borderRadius: BorderRadius.circular(8),
+        child: Container(
+          width: 24,
+          height: 24,
+          decoration: BoxDecoration(
+            color: enabled
+                ? AppColors.deepEmerald.withValues(alpha: isDark ? 0.8 : 0.1)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: enabled
+                  ? AppColors.gold.withValues(alpha: 0.5)
+                  : AppColors.adaptiveBorder(isDark),
+            ),
+          ),
+          child: Icon(
+            icon,
+            size: 15,
+            color: enabled
+                ? AppColors.adaptiveHeading(isDark)
+                : AppColors.adaptiveSecondaryText(isDark).withValues(alpha: 0.4),
+          ),
+        ),
       ),
     );
   }

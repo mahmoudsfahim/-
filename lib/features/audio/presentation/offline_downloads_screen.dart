@@ -32,7 +32,6 @@ class _OfflineDownloadsScreenState
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _selectedReciterId = ref.read(selectedReciterIdProvider);
       _refreshStatus();
     });
   }
@@ -46,8 +45,15 @@ class _OfflineDownloadsScreenState
   Future<void> _refreshStatus() async {
     final quranData = ref.read(quranDataProvider);
     final dlService = ref.read(audioDownloadServiceProvider);
-    final reciterId = _selectedReciterId ??
-        (quranData.reciters.isNotEmpty ? quranData.reciters.first.id : 'husary');
+    final String reciterId = _selectedReciterId ??
+        (quranData.reciters.isNotEmpty
+            ? quranData.reciters
+                .firstWhere(
+                  (r) => r.id == ref.read(selectedReciterIdProvider),
+                  orElse: () => quranData.reciters.first,
+                )
+                .id
+            : ref.read(selectedReciterIdProvider));
 
     if (mounted) setState(() => _loadingStatus = true);
 
@@ -138,11 +144,13 @@ class _OfflineDownloadsScreenState
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final quranData = ref.watch(quranDataProvider);
+    final preferredReciterId = ref.watch(selectedReciterIdProvider);
+    final effectiveReciterId = _selectedReciterId ?? preferredReciterId;
     final reciters = quranData.reciters;
     final activeReciter = reciters.isEmpty
         ? null
         : reciters.firstWhere(
-            (r) => r.id == _selectedReciterId,
+            (r) => r.id == effectiveReciterId,
             orElse: () => reciters.first,
           );
 
@@ -210,19 +218,34 @@ class _OfflineDownloadsScreenState
                 children: [
                   if (reciters.isNotEmpty && activeReciter != null)
                     DropdownButtonFormField<String>(
+                      key: ValueKey(activeReciter.id),
                       initialValue: activeReciter.id,
+                      isExpanded: true,
+                      dropdownColor:
+                          isDark ? AppColors.surfaceDark : Colors.white,
                       decoration: InputDecoration(
                         labelText: 'اختر القارئ',
                         labelStyle: const TextStyle(fontFamily: 'Cairo'),
-                        prefixIcon: const Icon(Icons.record_voice_over_outlined, color: AppColors.gold),
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 10,
+                        ),
                       ),
+                      selectedItemBuilder: (context) => reciters
+                          .map((r) => _buildReciterSelectorRow(r, isDark: isDark))
+                          .toList(),
                       items: reciters
                           .map(
-                            (r) => DropdownMenuItem(
+                            (r) => DropdownMenuItem<String>(
                               value: r.id,
-                              child: Text(r.name, style: const TextStyle(fontFamily: 'Cairo', fontSize: 13.5)),
+                              child: _buildReciterSelectorRow(
+                                r,
+                                isDark: isDark,
+                                showCheck: r.id == activeReciter.id,
+                              ),
                             ),
                           )
                           .toList(),
@@ -387,6 +410,47 @@ class _OfflineDownloadsScreenState
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildReciterSelectorRow(
+    Reciter reciter, {
+    required bool isDark,
+    bool showCheck = false,
+  }) {
+    return Row(
+      textDirection: TextDirection.rtl,
+      children: [
+        const Icon(
+          Icons.record_voice_over_outlined,
+          color: AppColors.gold,
+          size: 20,
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            reciter.name,
+            textAlign: TextAlign.right,
+            textDirection: TextDirection.rtl,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontFamily: 'Cairo',
+              fontSize: 13.5,
+              fontWeight: showCheck ? FontWeight.bold : FontWeight.w500,
+              color: showCheck ? AppColors.adaptiveHeading(isDark) : null,
+            ),
+          ),
+        ),
+        if (showCheck) ...[
+          const SizedBox(width: 8),
+          Icon(
+            Icons.check_rounded,
+            size: 18,
+            color: AppColors.adaptiveHeading(isDark),
+          ),
+        ],
+      ],
     );
   }
 }
