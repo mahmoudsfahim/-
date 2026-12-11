@@ -58,8 +58,8 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUpAll(() async {
-    final loader = FontLoader('UthmanicHafs')
-      ..addFont(rootBundle.load('assets/fonts/UthmanicHafs.ttf'));
+    final loader = FontLoader('MadinahMushaf')
+      ..addFont(rootBundle.load('assets/fonts/MadinahMushaf.otf'));
     await loader.load();
   });
 
@@ -189,14 +189,14 @@ void main() {
     final surahRect = tester.getRect(surahFinder);
     expect(juzRect.left, greaterThanOrEqualTo(surahRect.right));
 
-    // Centered bottom page number
-    expect(find.text('3'), findsOneWidget);
+    // Centered bottom page number in Arabic-Indic digits
+    expect(find.text('٣'), findsOneWidget);
 
     // Non-scrolling 15-line Madinah layout
     expect(find.byType(SingleChildScrollView), findsNothing);
     expect(find.byType(MadinahAyahMedallion), findsWidgets);
 
-    // Verify Quran words render with UthmanicHafs and >= 1.68 height
+    // Verify Quran words render with MadinahMushaf and >= 1.68 height
     final richTexts = tester.widgetList<RichText>(find.byType(RichText)).toList();
     final quranRichText = richTexts.firstWhere(
       (rt) => rt.text.toPlainText().contains('كَفَرُوا'),
@@ -211,7 +211,7 @@ void main() {
       }
       return true;
     });
-    expect(leafStyle?.fontFamily, 'UthmanicHafs');
+    expect(leafStyle?.fontFamily, 'MadinahMushaf');
     expect(leafStyle?.height, greaterThanOrEqualTo(1.68));
     expect(leafStyle?.fontSize, inInclusiveRange(18.0, 24.5));
 

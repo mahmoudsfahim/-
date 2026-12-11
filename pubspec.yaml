@@ -97,6 +97,9 @@ flutter:
     - family: UthmanicHafs
       fonts:
         - asset: assets/fonts/UthmanicHafs.ttf
+    - family: MadinahMushaf
+      fonts:
+        - asset: assets/fonts/MadinahMushaf.otf
     - family: AmiriQuran
       fonts:
         - asset: assets/fonts/AmiriQuran-Regular.ttf

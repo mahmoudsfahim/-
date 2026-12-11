@@ -1197,7 +1197,7 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
     final isTablet = maxWidth >= 500;
     final sizeFactor = (widget.fontSize / 20.5).clamp(0.90, 1.12);
     final widthIdealSize = (maxWidth / 16.5).clamp(20.5, isTablet ? 31.0 : 23.2);
-    final maxFontBySlotHeight = slotHeight / 1.68;
+    final maxFontBySlotHeight = ((slotHeight - 3.0) / 1.68).clamp(13.0, 32.0);
     final rawBaseFontSize = math
         .min(widthIdealSize * sizeFactor, maxFontBySlotHeight)
         .clamp(14.0, isTablet ? 32.0 : 24.5);
@@ -1217,14 +1217,14 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
       return w;
     }
 
-    const quranFontFallback = ['AmiriQuran', 'Amiri'];
+    const quranFontFallback = ['UthmanicHafs', 'AmiriQuran', 'Amiri'];
     final wordMeasureStyle = TextStyle(
-      fontFamily: 'UthmanicHafs',
+      fontFamily: 'MadinahMushaf',
       fontFamilyFallback: quranFontFallback,
       fontSize: rawBaseFontSize,
       height: 1.68,
     );
-    final medallionMeasureSize = (rawBaseFontSize * 1.12).clamp(20.0, 34.0) + 4.0;
+    final medallionMeasureSize = (rawBaseFontSize * 0.96).clamp(18.0, 29.0) + 4.0;
     double widestLine = 0;
     for (final ln in activeLines) {
       if (surahBannerAt.containsKey(ln) ||
@@ -1270,10 +1270,9 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
                     'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ',
                     textDirection: TextDirection.rtl,
                     style: TextStyle(
-                      fontFamily: 'UthmanicHafs',
+                      fontFamily: 'MadinahMushaf',
                       fontFamilyFallback: quranFontFallback,
-                      fontSize: (baseFontSize * 0.88).clamp(13.0, 22.0),
-                      fontWeight: FontWeight.bold,
+                      fontSize: (baseFontSize * 0.90).clamp(14.0, 23.0),
                       color: widget.palette.accentColor,
                       height: 1.45,
                     ),
@@ -1300,9 +1299,9 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
               'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ',
               textDirection: TextDirection.rtl,
               style: TextStyle(
-                fontFamily: 'UthmanicHafs',
+                fontFamily: 'MadinahMushaf',
                 fontFamilyFallback: quranFontFallback,
-                fontSize: (baseFontSize * 0.94).clamp(13.0, 23.0),
+                fontSize: (baseFontSize * 0.96).clamp(14.0, 24.0),
                 color: widget.palette.accentColor,
                 height: 1.45,
               ),
@@ -1358,7 +1357,7 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
           child = Text(
             '••••',
             style: TextStyle(
-              fontFamily: 'UthmanicHafs',
+              fontFamily: 'MadinahMushaf',
               fontFamilyFallback: quranFontFallback,
               fontSize: baseFontSize,
               color: AppColors.gold.withValues(alpha: 0.45),
@@ -1371,7 +1370,7 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
           child = Text(
             '••••',
             style: TextStyle(
-              fontFamily: 'UthmanicHafs',
+              fontFamily: 'MadinahMushaf',
               fontFamilyFallback: quranFontFallback,
               fontSize: baseFontSize,
               color: AppColors.gold.withValues(alpha: 0.45),
@@ -1380,7 +1379,7 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
           );
         } else {
           final baseStyle = TextStyle(
-            fontFamily: 'UthmanicHafs',
+            fontFamily: 'MadinahMushaf',
             fontFamilyFallback: quranFontFallback,
             fontSize: baseFontSize,
             color: defaultColor,
@@ -1426,7 +1425,7 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
             onTap: handleTap,
             onLongPress: handleTap,
             child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 2),
+              padding: const EdgeInsets.symmetric(vertical: 1),
               child: child,
             ),
           ),
@@ -1587,10 +1586,10 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 10),
             child: Text(
-              '${page.pageNumber}',
+              toArabicIndicDigits(page.pageNumber),
               style: TextStyle(
-                fontFamily: 'Cairo',
-                fontSize: 12,
+                fontFamily: 'Amiri',
+                fontSize: 13.5,
                 fontWeight: FontWeight.w700,
                 color: p.subtleText,
               ),
@@ -1648,10 +1647,9 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
                   'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ',
                   textDirection: TextDirection.rtl,
                   style: TextStyle(
-                    fontFamily: 'UthmanicHafs',
-                    fontFamilyFallback: const ['AmiriQuran', 'Amiri'],
-                    fontSize: (fontSize * 0.90).clamp(17.0, 26.0),
-                    fontWeight: FontWeight.bold,
+                    fontFamily: 'MadinahMushaf',
+                    fontFamilyFallback: const ['UthmanicHafs', 'AmiriQuran', 'Amiri'],
+                    fontSize: (fontSize * 0.92).clamp(17.0, 26.0),
                     color: widget.palette.accentColor,
                     height: 1.55,
                   ),
@@ -1687,8 +1685,8 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
             : null;
 
         final baseTextStyle = TextStyle(
-          fontFamily: 'UthmanicHafs',
-          fontFamilyFallback: const ['AmiriQuran', 'Amiri'],
+          fontFamily: 'MadinahMushaf',
+          fontFamilyFallback: const ['UthmanicHafs', 'AmiriQuran', 'Amiri'],
           fontSize: fontSize,
           height: 1.72,
           background: highlightPaint,
@@ -1733,7 +1731,7 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
         } else {
           groupSpans.add(
             TextSpan(
-              text: ayah.text,
+              text: TajweedParser.sanitizeUthmaniGlyphs(ayah.text),
               style: baseTextStyle,
               recognizer: recognizer,
             ),

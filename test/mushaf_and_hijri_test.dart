@@ -7,10 +7,14 @@ import 'package:jood_flutter/features/mushaf/domain/models/ayah.dart';
 void main() {
   group('TajweedParser Glyph Sanitization & Combining Mark Integrity', () {
     test('replaces broken U+06DF with zero-width U+06E0', () {
-      const broken = 'سَمِعُوا\u06DF وَعَرَفُوا\u06DF';
+      const broken = 'سَمِعُوا\u06DF وَعَرَفُوا\u06DF مَجْر\u06EAىٰهَا تَأْمَ\u06EBنَّا';
       final sanitized = TajweedParser.sanitizeUthmaniGlyphs(broken);
       expect(sanitized.contains('\u06DF'), isFalse);
       expect(sanitized.contains('\u06E0'), isTrue);
+      expect(sanitized.contains('\u06EA'), isFalse);
+      expect(sanitized.contains('\u065C'), isTrue);
+      expect(sanitized.contains('\u06EB'), isFalse);
+      expect(sanitized.contains('\u06EC'), isTrue);
     });
 
     test('never leaves leading combining marks detached in separate TextSpan segments', () {

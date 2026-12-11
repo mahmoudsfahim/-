@@ -328,10 +328,11 @@ Future<void> showMushafPaperThemeSheet(BuildContext context) {
                                   Text(
                                     'أبجد',
                                     style: TextStyle(
-                                      fontFamily: 'UthmanicHafs',
-                                      fontSize: 17,
+                                      fontFamily: 'MadinahMushaf',
+                                      fontFamilyFallback: const ['UthmanicHafs', 'AmiriQuran'],
+                                      fontSize: 18,
                                       color: p.textColor,
-                                      height: 1.2,
+                                      height: 1.3,
                                     ),
                                   ),
                                   const SizedBox(height: 6),
@@ -544,9 +545,9 @@ class MadinahAyahMedallion extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final size = (baseFontSize * 1.12).clamp(20.0, 34.0);
+    final size = (baseFontSize * 0.96).clamp(18.0, 29.0);
     final digitCount = numberText.trim().length;
-    final numFontSize = (size * (digitCount >= 3 ? 0.36 : 0.42)).clamp(8.5, 14.5);
+    final numFontSize = (size * (digitCount >= 3 ? 0.36 : 0.43)).clamp(8.5, 13.5);
 
     return SizedBox(
       width: size,
@@ -554,7 +555,7 @@ class MadinahAyahMedallion extends StatelessWidget {
       child: CustomPaint(
         painter: _MadinahRosettePainter(
           strokeColor: ornamentColor,
-          fillColor: ornamentColor.withValues(alpha: isHighlighted ? 0.24 : 0.08),
+          fillColor: ornamentColor.withValues(alpha: isHighlighted ? 0.24 : 0.10),
         ),
         child: Center(
           child: Text(

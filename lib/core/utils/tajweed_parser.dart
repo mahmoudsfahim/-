@@ -223,11 +223,15 @@ class TajweedParser {
     return parse(input).map((e) => e.text).join();
   }
 
-  /// Replace U+06DF (which has a 1442-unit decorative circle glyph in KFGQPC HAFS v0.18)
-  /// with U+06E0 (zero-width combining Uthmani small high zero) so no black dotted circle appears.
+  /// Replace U+06DF (broken decorative circle in KFGQPC HAFS v0.18) with U+06E0,
+  /// and normalize Imalah (U+06EA -> U+065C) and Ishmam (U+06EB -> U+06EC) for
+  /// DigitalKhatt Madinah Mushaf OpenType shaping without dotted circles.
   static String sanitizeUthmaniGlyphs(String input) {
-    if (!input.contains('\u06DF')) return input;
-    return input.replaceAll('\u06DF', '\u06E0');
+    var out = input;
+    if (out.contains('\u06DF')) out = out.replaceAll('\u06DF', '\u06E0');
+    if (out.contains('\u06EA')) out = out.replaceAll('\u06EA', '\u065C');
+    if (out.contains('\u06EB')) out = out.replaceAll('\u06EB', '\u06EC');
+    return out;
   }
 
   static bool _isArabicCombiningMark(int cp) {
