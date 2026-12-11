@@ -548,6 +548,38 @@ class _MushafScreenState extends ConsumerState<MushafScreen> {
                         ],
                       ),
                     ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: _MushafInkModeOption(
+                              label: 'الأسود الكلاسيكي',
+                              subtitle: 'مصحف المدينة',
+                              selected: !enabled,
+                              palette: palette,
+                              onTap: () {
+                                HapticFeedback.selectionClick();
+                                ref.read(settingsProvider.notifier).setTajweedColorsEnabled(false);
+                              },
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: _MushafInkModeOption(
+                              label: 'تلوين التجويد',
+                              subtitle: 'أحكام التلاوة',
+                              selected: enabled,
+                              palette: palette,
+                              onTap: () {
+                                HapticFeedback.selectionClick();
+                                ref.read(settingsProvider.notifier).setTajweedColorsEnabled(true);
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                     SwitchListTile(
                       title: const Text('تفعيل تلوين أحكام التجويد', style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold)),
                       subtitle: const Text('عرض مواضع المدود والقلقلة والغنن والإخفاء والإدغام بالألوان', style: TextStyle(fontFamily: 'Cairo', fontSize: 11)),
@@ -993,6 +1025,8 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
         // only when user selects extra-large accessibility font (> 27pt) or lines data unavailable.
         final useScrollFallback = pageLines.isEmpty || widget.fontSize >= 28.0;
 
+        final isIntroPage = widget.pageNumber <= 2;
+
         return Container(
           color: widget.palette.background,
           child: ResponsiveContainer(
@@ -1000,45 +1034,76 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
             applyAdaptiveHorizontalPadding: false,
             child: Column(
               children: [
-              // Quiet Wahy-style Top Margin (Surah on right, Juz & Hizb on left)
-              _buildPageHeader(pageData, widget.isDark),
+                // Classic Madinah Top Margin (Juz/Hizb on RTL right, Surah name on RTL left)
+                _buildPageHeader(pageData, widget.isDark),
 
-              // Edge-to-Edge Clean Paper Surface (no heavy cards or double borders)
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 4, 14, 2),
-                  child: useScrollFallback
-                          ? LayoutBuilder(
-                              builder: (context, constraints) => SingleChildScrollView(
-                                child: ConstrainedBox(
-                                  constraints: BoxConstraints(minHeight: constraints.maxHeight),
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                                    children: _buildSurahHeadersAndText(
-                                      pageData,
-                                      widget.isDark,
-                                      widget.fontSize,
-                                      widget.audioState,
+                // Classic 15-Line Madinah Paper Surface with subtle double-hairline frame
+                Expanded(
+                  child: Container(
+                    margin: const EdgeInsets.fromLTRB(8, 3, 8, 3),
+                    padding: EdgeInsets.all(isIntroPage ? 4.0 : 2.5),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(isIntroPage ? 14 : 8),
+                      border: Border.all(
+                        color: widget.palette.ornamentColor.withValues(
+                          alpha: isIntroPage ? 0.48 : 0.22,
+                        ),
+                        width: isIntroPage ? 1.2 : 0.8,
+                      ),
+                    ),
+                    child: Container(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(isIntroPage ? 10 : 6),
+                        border: isIntroPage
+                            ? Border.all(
+                                color: widget.palette.ornamentColor.withValues(alpha: 0.28),
+                                width: 0.7,
+                              )
+                            : null,
+                      ),
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          final innerHPad = (constraints.maxWidth * 0.032).clamp(10.0, 22.0);
+                          return Padding(
+                            padding: EdgeInsets.fromLTRB(innerHPad, 4, innerHPad, 4),
+                            child: useScrollFallback
+                                ? LayoutBuilder(
+                                    builder: (context, innerConstraints) => SingleChildScrollView(
+                                      child: ConstrainedBox(
+                                        constraints: BoxConstraints(
+                                          minHeight: innerConstraints.maxHeight,
+                                        ),
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                                          children: _buildSurahHeadersAndText(
+                                            pageData,
+                                            widget.isDark,
+                                            widget.fontSize,
+                                            widget.audioState,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  )
+                                : LayoutBuilder(
+                                    builder: (context, innerConstraints) => _buildMadinah15LinePage(
+                                      pageData: pageData,
+                                      pageLines: pageLines,
+                                      maxWidth: innerConstraints.maxWidth,
+                                      maxHeight: innerConstraints.maxHeight,
+                                      isDark: widget.isDark,
+                                      audioState: widget.audioState,
                                     ),
                                   ),
-                                ),
-                              ),
-                            )
-                          : LayoutBuilder(
-                              builder: (context, constraints) => _buildMadinah15LinePage(
-                                pageData: pageData,
-                                pageLines: pageLines,
-                                maxWidth: constraints.maxWidth,
-                                maxHeight: constraints.maxHeight,
-                                isDark: widget.isDark,
-                                audioState: widget.audioState,
-                              ),
-                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ),
                 ),
-              ),
 
-              // Quiet paper-like Bottom Page Number (constant height -> Zero Layout Shift)
-              _buildPageFooter(pageData, widget.isDark),
+                // Classic centered Bottom Page Number (constant height -> Zero Layout Shift)
+                _buildPageFooter(pageData, widget.isDark),
               ],
             ),
           ),
@@ -1126,10 +1191,16 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
         ? ((activeLines.isEmpty ? 15 : activeLines.length) + 2) * 10
         : [for (int ln = 1; ln <= 15; ln++) flexForLine(ln)].fold(0, (a, b) => a + b);
 
-    final slotHeight = (maxHeight * 10 / (totalFlex > 0 ? totalFlex : 150)).clamp(18.0, 72.0);
-    // Slight subtle scaling allowance from Settings font size while staying inside 15-line frame
-    final sizeFactor = (widget.fontSize / 20.5).clamp(0.88, 1.08);
-    final rawBaseFontSize = (slotHeight * 0.56 * sizeFactor).clamp(13.0, 26.0);
+    final slotHeight = (maxHeight * 10 / (totalFlex > 0 ? totalFlex : 150)).clamp(20.0, 84.0);
+    // Responsive Madinah sizing: ~21-23 sp on phones, scaling proportionally on tablets,
+    // while keeping >= 1.68 vertical line-height clearance so Tashkeel never collides.
+    final isTablet = maxWidth >= 500;
+    final sizeFactor = (widget.fontSize / 20.5).clamp(0.90, 1.12);
+    final widthIdealSize = (maxWidth / 16.5).clamp(20.5, isTablet ? 31.0 : 23.2);
+    final maxFontBySlotHeight = slotHeight / 1.68;
+    final rawBaseFontSize = math
+        .min(widthIdealSize * sizeFactor, maxFontBySlotHeight)
+        .clamp(14.0, isTablet ? 32.0 : 24.5);
 
     // Measure every text line at rawBaseFontSize and apply a single uniform scale
     // across all 15 lines of the page so no single line shrinks inconsistently.
@@ -1146,18 +1217,14 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
       return w;
     }
 
+    const quranFontFallback = ['AmiriQuran', 'Amiri'];
     final wordMeasureStyle = TextStyle(
       fontFamily: 'UthmanicHafs',
+      fontFamilyFallback: quranFontFallback,
       fontSize: rawBaseFontSize,
-      height: 1.05,
+      height: 1.68,
     );
-    final markerMeasureStyle = TextStyle(
-      fontFamily: 'Amiri',
-      fontSize: (rawBaseFontSize * 0.58).clamp(10.0, 15.0),
-      fontWeight: FontWeight.bold,
-      height: 1.1,
-    );
-    final markerExtra = 2 * (rawBaseFontSize * 0.26).clamp(4.0, 7.0) + 2;
+    final medallionMeasureSize = (rawBaseFontSize * 1.12).clamp(20.0, 34.0) + 4.0;
     double widestLine = 0;
     for (final ln in activeLines) {
       if (surahBannerAt.containsKey(ln) ||
@@ -1167,10 +1234,10 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
       }
       final lineTokens = pageLines[ln];
       if (lineTokens == null || lineTokens.isEmpty) continue;
-      double w = (lineTokens.length - 1) * rawBaseFontSize * 0.26;
+      double w = (lineTokens.length - 1) * rawBaseFontSize * 0.24;
       for (final t in lineTokens) {
         w += t.isEndMarker
-            ? measureWidth(t.text, markerMeasureStyle) + markerExtra
+            ? medallionMeasureSize
             : measureWidth(t.text, wordMeasureStyle);
       }
       if (w > widestLine) widestLine = w;
@@ -1204,10 +1271,11 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
                     textDirection: TextDirection.rtl,
                     style: TextStyle(
                       fontFamily: 'UthmanicHafs',
-                      fontSize: (baseFontSize * 0.86).clamp(13.0, 21.0),
+                      fontFamilyFallback: quranFontFallback,
+                      fontSize: (baseFontSize * 0.88).clamp(13.0, 22.0),
                       fontWeight: FontWeight.bold,
-                      color: AppColors.adaptiveHeading(isDark),
-                      height: 1.05,
+                      color: widget.palette.accentColor,
+                      height: 1.45,
                     ),
                   ),
                 ),
@@ -1233,9 +1301,10 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
               textDirection: TextDirection.rtl,
               style: TextStyle(
                 fontFamily: 'UthmanicHafs',
-                fontSize: (baseFontSize * 0.92).clamp(13.0, 22.0),
-                color: AppColors.adaptiveHeading(isDark),
-                height: 1.05,
+                fontFamilyFallback: quranFontFallback,
+                fontSize: (baseFontSize * 0.94).clamp(13.0, 23.0),
+                color: widget.palette.accentColor,
+                height: 1.45,
               ),
             ),
           ),
@@ -1252,7 +1321,7 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
               surahBannerAt.containsKey(ln + 1) ||
               combinedSurahBasmalahAt.containsKey(ln + 1));
       final shouldCenter = isIntroPage ||
-          tokens.length <= 3 ||
+          tokens.length <= 2 ||
           (nextEmptyOrBanner && tokens.length <= 6);
 
       final List<Widget> tokenWidgets = [];
@@ -1278,37 +1347,22 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
 
         Widget child;
         if (token.isEndMarker) {
-          child = Container(
-            padding: EdgeInsets.symmetric(
-              horizontal: (baseFontSize * 0.26).clamp(4.0, 7.0),
-              vertical: 1,
-            ),
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: (isPlaying || isHighlighted)
-                  ? AppColors.gold.withValues(alpha: 0.22)
-                  : AppColors.gold.withValues(alpha: 0.08),
-              border: Border.all(color: AppColors.gold, width: 1.0),
-            ),
-            child: Text(
-              token.text,
-              style: TextStyle(
-                fontFamily: 'Amiri',
-                fontSize: (baseFontSize * 0.58).clamp(10.0, 15.0),
-                fontWeight: FontWeight.bold,
-                color: AppColors.gold,
-                height: 1.1,
-              ),
-            ),
+          child = MadinahAyahMedallion(
+            numberText: token.text,
+            baseFontSize: baseFontSize,
+            ornamentColor: widget.palette.ornamentColor,
+            textColor: widget.palette.accentColor,
+            isHighlighted: isPlaying || isHighlighted,
           );
         } else if (widget.maskingMode == MaskingMode.fullyMasked && !isRevealed) {
           child = Text(
             '••••',
             style: TextStyle(
               fontFamily: 'UthmanicHafs',
+              fontFamilyFallback: quranFontFallback,
               fontSize: baseFontSize,
               color: AppColors.gold.withValues(alpha: 0.45),
-              height: 1.05,
+              height: 1.68,
             ),
           );
         } else if (widget.maskingMode == MaskingMode.firstWord &&
@@ -1318,18 +1372,20 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
             '••••',
             style: TextStyle(
               fontFamily: 'UthmanicHafs',
+              fontFamilyFallback: quranFontFallback,
               fontSize: baseFontSize,
               color: AppColors.gold.withValues(alpha: 0.45),
-              height: 1.05,
+              height: 1.68,
             ),
           );
         } else {
           final baseStyle = TextStyle(
             fontFamily: 'UthmanicHafs',
+            fontFamilyFallback: quranFontFallback,
             fontSize: baseFontSize,
             color: defaultColor,
             backgroundColor: highlightBg,
-            height: 1.05,
+            height: 1.68,
           );
 
           final ayahSegs = tajweedSegmentsByKey[token.ayahKey];
@@ -1355,6 +1411,10 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
                   .toList(),
             ),
             textDirection: TextDirection.rtl,
+            textHeightBehavior: const TextHeightBehavior(
+              applyHeightToFirstAscent: false,
+              applyHeightToLastDescent: false,
+            ),
             maxLines: 1,
             softWrap: false,
           );
@@ -1453,8 +1513,29 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
         children: [
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            textDirection: TextDirection.rtl,
             children: [
-              // Right (RTL start): Quiet Surah name
+              // Right (RTL start): Classic Madinah Juz & Hizb info
+              InkWell(
+                borderRadius: BorderRadius.circular(8),
+                onTap: widget.onJuzTap != null
+                    ? () => widget.onJuzTap!(page.juzNumber)
+                    : null,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                  child: Text(
+                    'الجزء ${page.juzNumber} • الحزب $hizbNumber',
+                    style: TextStyle(
+                      fontFamily: 'Cairo',
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: p.subtleText,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              // Left (RTL end): Classic Madinah Surah name
               Flexible(
                 child: InkWell(
                   borderRadius: BorderRadius.circular(8),
@@ -1467,32 +1548,13 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
                       surahTitle,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.end,
                       style: TextStyle(
                         fontFamily: 'Amiri',
                         fontSize: 13.5,
                         fontWeight: FontWeight.bold,
                         color: p.subtleText,
                       ),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              // Left (RTL end): Quiet Juz & Hizb
-              InkWell(
-                borderRadius: BorderRadius.circular(8),
-                onTap: widget.onJuzTap != null
-                    ? () => widget.onJuzTap!(page.juzNumber)
-                    : null,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                  child: Text(
-                    'الجزء ${page.juzNumber} • الحزب $hizbNumber',
-                    style: TextStyle(
-                      fontFamily: 'Cairo',
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: p.subtleText,
                     ),
                   ),
                 ),
@@ -1583,12 +1645,15 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
               padding: const EdgeInsets.symmetric(vertical: 4),
               child: Center(
                 child: Text(
-                  'بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ',
+                  'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ',
+                  textDirection: TextDirection.rtl,
                   style: TextStyle(
-                    fontFamily: 'AmiriQuran',
-                    fontSize: (fontSize * 0.86).clamp(16.0, 24.0),
+                    fontFamily: 'UthmanicHafs',
+                    fontFamilyFallback: const ['AmiriQuran', 'Amiri'],
+                    fontSize: (fontSize * 0.90).clamp(17.0, 26.0),
                     fontWeight: FontWeight.bold,
-                    color: AppColors.adaptiveHeading(isDark),
+                    color: widget.palette.accentColor,
+                    height: 1.55,
                   ),
                 ),
               ),
@@ -1623,10 +1688,11 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
 
         final baseTextStyle = TextStyle(
           fontFamily: 'UthmanicHafs',
+          fontFamilyFallback: const ['AmiriQuran', 'Amiri'],
           fontSize: fontSize,
-          height: 1.75,
+          height: 1.72,
           background: highlightPaint,
-          color: isDark ? AppColors.textLight : const Color(0xFF1E1A14),
+          color: widget.palette.textColor,
         );
 
         if (widget.maskingMode == MaskingMode.firstWord && !isRevealed) {
@@ -1674,32 +1740,21 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
           );
         }
 
-        // Golden Ayah end marker badge (tap-accessible)
+        // Golden Ayah end medallion (tap-accessible)
         groupSpans.add(const TextSpan(text: ' '));
         groupSpans.add(
           WidgetSpan(
             alignment: PlaceholderAlignment.middle,
             child: GestureDetector(
               onTap: () => widget.onAyahTap(ayah, ayahs),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                margin: const EdgeInsets.symmetric(horizontal: 3),
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: (isPlaying || isHighlighted)
-                      ? AppColors.gold.withValues(alpha: 0.2)
-                      : Colors.transparent,
-                  border: Border.all(color: AppColors.gold, width: 1.2),
-                ),
-                child: Text(
-                  '${ayah.numberInSurah}',
-                  style: TextStyle(
-                    fontFamily: 'Amiri',
-                    fontSize: (fontSize * 0.52).clamp(11.0, 17.0),
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.gold,
-                    height: 1.2,
-                  ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 3),
+                child: MadinahAyahMedallion(
+                  numberText: '${ayah.numberInSurah}',
+                  baseFontSize: fontSize,
+                  ornamentColor: widget.palette.ornamentColor,
+                  textColor: widget.palette.accentColor,
+                  isHighlighted: isPlaying || isHighlighted,
                 ),
               ),
             ),
@@ -1788,6 +1843,72 @@ class MushafCompactSurahBanner extends StatelessWidget {
               color: AppColors.adaptiveHeading(isDark),
               height: 1.35,
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MushafInkModeOption extends StatelessWidget {
+  final String label;
+  final String subtitle;
+  final bool selected;
+  final MushafPaperPalette palette;
+  final VoidCallback onTap;
+
+  const _MushafInkModeOption({
+    required this.label,
+    required this.subtitle,
+    required this.selected,
+    required this.palette,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: selected
+          ? palette.ornamentColor.withValues(alpha: palette.isDark ? 0.18 : 0.14)
+          : palette.background,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: selected ? AppColors.gold : palette.surfaceBorder,
+              width: selected ? 1.6 : 1.0,
+            ),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: 'Cairo',
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.bold,
+                  color: selected ? palette.accentColor : palette.textColor,
+                ),
+              ),
+              Text(
+                subtitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: 'Cairo',
+                  fontSize: 10.5,
+                  color: palette.subtleText,
+                ),
+              ),
+            ],
           ),
         ),
       ),

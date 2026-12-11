@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -505,6 +506,143 @@ class _IslamicSurahCartouchePainter extends CustomPainter {
         oldDelegate.fillColor != fillColor ||
         oldDelegate.accentColor != accentColor;
   }
+}
+
+/// Converts Western ASCII digits ('0'..'9') to Arabic-Indic numerals ('٠'..'٩').
+String toArabicIndicDigits(Object value) {
+  const digits = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
+  final raw = value.toString();
+  final buf = StringBuffer();
+  for (int i = 0; i < raw.length; i++) {
+    final code = raw.codeUnitAt(i);
+    if (code >= 48 && code <= 57) {
+      buf.write(digits[code - 48]);
+    } else {
+      buf.writeCharCode(code);
+    }
+  }
+  return buf.toString();
+}
+
+/// Classic scalloped Madinah Mushaf Ayah-end medallion rendered with crisp
+/// vector gold ornament petals and centered Arabic-Indic numeral.
+class MadinahAyahMedallion extends StatelessWidget {
+  final String numberText;
+  final double baseFontSize;
+  final Color ornamentColor;
+  final Color textColor;
+  final bool isHighlighted;
+
+  const MadinahAyahMedallion({
+    super.key,
+    required this.numberText,
+    required this.baseFontSize,
+    required this.ornamentColor,
+    required this.textColor,
+    this.isHighlighted = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final size = (baseFontSize * 1.12).clamp(20.0, 34.0);
+    final digitCount = numberText.trim().length;
+    final numFontSize = (size * (digitCount >= 3 ? 0.36 : 0.42)).clamp(8.5, 14.5);
+
+    return SizedBox(
+      width: size,
+      height: size,
+      child: CustomPaint(
+        painter: _MadinahRosettePainter(
+          strokeColor: ornamentColor,
+          fillColor: ornamentColor.withValues(alpha: isHighlighted ? 0.24 : 0.08),
+        ),
+        child: Center(
+          child: Text(
+            toArabicIndicDigits(numberText.trim()),
+            textDirection: TextDirection.rtl,
+            textHeightBehavior: const TextHeightBehavior(
+              applyHeightToFirstAscent: false,
+              applyHeightToLastDescent: false,
+            ),
+            style: TextStyle(
+              fontFamily: 'Amiri',
+              fontSize: numFontSize,
+              fontWeight: FontWeight.bold,
+              color: textColor,
+              height: 1.0,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MadinahRosettePainter extends CustomPainter {
+  final Color strokeColor;
+  final Color fillColor;
+
+  const _MadinahRosettePainter({
+    required this.strokeColor,
+    required this.fillColor,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final cx = size.width / 2;
+    final cy = size.height / 2;
+    final outerR = (size.width.coerceMin(size.height) / 2) - 1.0;
+    final innerR = outerR * 0.78;
+    const lobes = 8;
+
+    final path = Path();
+    for (int i = 0; i < lobes; i++) {
+      final a1 = (i * 2 * math.pi) / lobes;
+      final aMid = ((i + 0.5) * 2 * math.pi) / lobes;
+      final a2 = ((i + 1) * 2 * math.pi) / lobes;
+      final x1 = cx + innerR * math.cos(a1);
+      final y1 = cy + innerR * math.sin(a1);
+      final xCtrl = cx + (outerR * 1.06) * math.cos(aMid);
+      final yCtrl = cy + (outerR * 1.06) * math.sin(aMid);
+      final x2 = cx + innerR * math.cos(a2);
+      final y2 = cy + innerR * math.sin(a2);
+      if (i == 0) path.moveTo(x1, y1);
+      path.quadraticBezierTo(xCtrl, yCtrl, x2, y2);
+    }
+    path.close();
+
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = fillColor
+        ..style = PaintingStyle.fill,
+    );
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = strokeColor.withValues(alpha: 0.85)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.05,
+    );
+    canvas.drawCircle(
+      Offset(cx, cy),
+      innerR * 0.82,
+      Paint()
+        ..color = strokeColor.withValues(alpha: 0.35)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.65,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _MadinahRosettePainter oldDelegate) {
+    return oldDelegate.strokeColor != strokeColor ||
+        oldDelegate.fillColor != fillColor;
+  }
+}
+
+extension on double {
+  double coerceMin(double other) => this < other ? this : other;
 }
 
 /// Floating "تلاوة الصفحة كاملة" pill inside MainScaffold's unified bottom Column
