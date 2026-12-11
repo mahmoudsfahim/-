@@ -124,13 +124,13 @@ class MushafPaperPalette {
           background: const Color(0xFFFAF4E6),
           surfaceBg: const Color(0xFFFFFDF8),
           surfaceBorder: const Color(0xFFB58E43).withValues(alpha: 0.42),
-          textColor: const Color(0xFF1E1912),
-          subtleText: const Color(0xFF6B5F4E),
+          textColor: Colors.black,
+          subtleText: const Color(0xFF4A4032),
           ornamentColor: const Color(0xFFB58E43),
-          accentColor: const Color(0xFF114232),
-          selectionHighlight: const Color(0xFFC5A059).withValues(alpha: 0.18),
+          accentColor: const Color(0xFF0A2E22),
+          selectionHighlight: const Color(0xFFC5A059).withValues(alpha: 0.22),
           playingHighlight: const Color(0xFF114232).withValues(alpha: 0.16),
-          headerPillBg: const Color(0xFFC5A059).withValues(alpha: 0.11),
+          headerPillBg: const Color(0xFFC5A059).withValues(alpha: 0.12),
           isDark: false,
         );
       case MushafPaperTheme.pureWhite:
@@ -141,13 +141,13 @@ class MushafPaperPalette {
           // Distinct soft pearl-emerald tint so bars/cards never look white-on-white
           surfaceBg: const Color(0xFFF3F6F4),
           surfaceBorder: const Color(0xFF0F3D2E).withValues(alpha: 0.22),
-          textColor: const Color(0xFF141414),
-          subtleText: const Color(0xFF5A6266),
+          textColor: Colors.black,
+          subtleText: const Color(0xFF42484C),
           ornamentColor: const Color(0xFF9E7B2F),
           accentColor: const Color(0xFF0F3D2E),
-          selectionHighlight: const Color(0xFF114232).withValues(alpha: 0.14),
-          playingHighlight: const Color(0xFFC5A059).withValues(alpha: 0.18),
-          headerPillBg: const Color(0xFF114232).withValues(alpha: 0.07),
+          selectionHighlight: const Color(0xFF114232).withValues(alpha: 0.16),
+          playingHighlight: const Color(0xFFC5A059).withValues(alpha: 0.20),
+          headerPillBg: const Color(0xFF114232).withValues(alpha: 0.08),
           isDark: false,
         );
       case MushafPaperTheme.darkSlate:
@@ -157,13 +157,13 @@ class MushafPaperPalette {
           background: const Color(0xFF1A2226),
           surfaceBg: const Color(0xFF222D32),
           surfaceBorder: const Color(0xFFCFA958).withValues(alpha: 0.38),
-          textColor: const Color(0xFFE6ECEF),
-          subtleText: const Color(0xFF99A9B2),
+          textColor: const Color(0xFFF4F7F8),
+          subtleText: const Color(0xFFA7B7C0),
           ornamentColor: const Color(0xFFCFA958),
           accentColor: const Color(0xFFE2BE6E),
-          selectionHighlight: const Color(0xFFD9B664).withValues(alpha: 0.18),
-          playingHighlight: const Color(0xFF4CA67C).withValues(alpha: 0.20),
-          headerPillBg: const Color(0xFFCFA958).withValues(alpha: 0.12),
+          selectionHighlight: const Color(0xFFD9B664).withValues(alpha: 0.20),
+          playingHighlight: const Color(0xFF4CA67C).withValues(alpha: 0.22),
+          headerPillBg: const Color(0xFFCFA958).withValues(alpha: 0.14),
           isDark: true,
         );
       case MushafPaperTheme.amoledBlack:
@@ -174,13 +174,13 @@ class MushafPaperPalette {
           // Elevated charcoal card surface so controls stand out clearly on pure black
           surfaceBg: const Color(0xFF141917),
           surfaceBorder: const Color(0xFFCBA656).withValues(alpha: 0.45),
-          textColor: const Color(0xFFE6ECE9),
-          subtleText: const Color(0xFF949F9B),
+          textColor: const Color(0xFFFFFFFF),
+          subtleText: const Color(0xFFA4B0AC),
           ornamentColor: const Color(0xFFCBA656),
           accentColor: const Color(0xFFE2BE6E),
-          selectionHighlight: const Color(0xFFD8B563).withValues(alpha: 0.18),
-          playingHighlight: const Color(0xFF4CA67C).withValues(alpha: 0.22),
-          headerPillBg: const Color(0xFFCBA656).withValues(alpha: 0.14),
+          selectionHighlight: const Color(0xFFD8B563).withValues(alpha: 0.20),
+          playingHighlight: const Color(0xFF4CA67C).withValues(alpha: 0.24),
+          headerPillBg: const Color(0xFFCBA656).withValues(alpha: 0.15),
           isDark: true,
         );
     }
@@ -523,6 +523,93 @@ String toArabicIndicDigits(Object value) {
     }
   }
   return buf.toString();
+}
+
+/// Converts a [TextSpan] tree into a stroke-only [TextSpan] tree for crisp
+/// bold ink thickening on single-weight calligraphic fonts (like MadinahMushaf).
+TextSpan buildStrokeTextSpan(TextSpan source, double strokeWidth, Color defaultColor) {
+  final effectiveColor = source.style?.color ?? defaultColor;
+  final strokeStyle = (source.style ?? const TextStyle()).copyWith(
+    color: null,
+    backgroundColor: null,
+    background: null,
+    foreground: Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth
+      ..strokeJoin = StrokeJoin.round
+      ..color = effectiveColor,
+  );
+  return TextSpan(
+    text: source.text,
+    style: strokeStyle,
+    children: source.children
+        ?.map((child) {
+          if (child is TextSpan) {
+            return buildStrokeTextSpan(child, strokeWidth, effectiveColor);
+          }
+          if (child is WidgetSpan) {
+            return WidgetSpan(
+              alignment: child.alignment,
+              baseline: child.baseline,
+              style: child.style,
+              child: Opacity(opacity: 0.0, child: child.child),
+            );
+          }
+          return child;
+        })
+        .toList(),
+  );
+}
+
+/// Renders crisp, bold calligraphic Quran text by pairing a subtle round
+/// stroke pass behind the solid ink fill pass (synthesizing authentic bold
+/// Madinah Mushaf ink weight without blurring diacritics).
+class CrispMadinahText extends StatelessWidget {
+  final TextSpan span;
+  final Color defaultColor;
+  final double strokeWidth;
+  final TextAlign textAlign;
+  final int? maxLines;
+  final bool softWrap;
+  final TextHeightBehavior? textHeightBehavior;
+
+  const CrispMadinahText({
+    super.key,
+    required this.span,
+    required this.defaultColor,
+    required this.strokeWidth,
+    this.textAlign = TextAlign.start,
+    this.maxLines,
+    this.softWrap = true,
+    this.textHeightBehavior,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      alignment: Alignment.center,
+      children: [
+        IgnorePointer(
+          child: Text.rich(
+            buildStrokeTextSpan(span, strokeWidth, defaultColor),
+            textDirection: TextDirection.rtl,
+            textAlign: textAlign,
+            maxLines: maxLines,
+            softWrap: softWrap,
+            textHeightBehavior: textHeightBehavior,
+          ),
+        ),
+        Text.rich(
+          span,
+          textDirection: TextDirection.rtl,
+          textAlign: textAlign,
+          maxLines: maxLines,
+          softWrap: softWrap,
+          textHeightBehavior: textHeightBehavior,
+        ),
+      ],
+    );
+  }
 }
 
 /// Classic scalloped Madinah Mushaf Ayah-end medallion rendered with crisp

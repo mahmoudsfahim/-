@@ -1025,8 +1025,6 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
         // only when user selects extra-large accessibility font (> 27pt) or lines data unavailable.
         final useScrollFallback = pageLines.isEmpty || widget.fontSize >= 28.0;
 
-        final isIntroPage = widget.pageNumber <= 2;
-
         return Container(
           color: widget.palette.background,
           child: ResponsiveContainer(
@@ -1037,68 +1035,44 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
                 // Classic Madinah Top Margin (Juz/Hizb on RTL right, Surah name on RTL left)
                 _buildPageHeader(pageData, widget.isDark),
 
-                // Classic 15-Line Madinah Paper Surface with subtle double-hairline frame
+                // Classic 15-Line Madinah Paper Surface: uniform bold edge-to-edge layout on all 604 pages
                 Expanded(
-                  child: Container(
-                    margin: const EdgeInsets.fromLTRB(8, 3, 8, 3),
-                    padding: EdgeInsets.all(isIntroPage ? 4.0 : 2.5),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(isIntroPage ? 14 : 8),
-                      border: Border.all(
-                        color: widget.palette.ornamentColor.withValues(
-                          alpha: isIntroPage ? 0.48 : 0.22,
-                        ),
-                        width: isIntroPage ? 1.2 : 0.8,
-                      ),
-                    ),
-                    child: Container(
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(isIntroPage ? 10 : 6),
-                        border: isIntroPage
-                            ? Border.all(
-                                color: widget.palette.ornamentColor.withValues(alpha: 0.28),
-                                width: 0.7,
-                              )
-                            : null,
-                      ),
-                      child: LayoutBuilder(
-                        builder: (context, constraints) {
-                          final innerHPad = (constraints.maxWidth * 0.032).clamp(10.0, 22.0);
-                          return Padding(
-                            padding: EdgeInsets.fromLTRB(innerHPad, 4, innerHPad, 4),
-                            child: useScrollFallback
-                                ? LayoutBuilder(
-                                    builder: (context, innerConstraints) => SingleChildScrollView(
-                                      child: ConstrainedBox(
-                                        constraints: BoxConstraints(
-                                          minHeight: innerConstraints.maxHeight,
-                                        ),
-                                        child: Column(
-                                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                                          children: _buildSurahHeadersAndText(
-                                            pageData,
-                                            widget.isDark,
-                                            widget.fontSize,
-                                            widget.audioState,
-                                          ),
-                                        ),
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final innerHPad = (constraints.maxWidth * 0.022).clamp(8.0, 12.0);
+                      return Padding(
+                        padding: EdgeInsets.fromLTRB(innerHPad, 2, innerHPad, 2),
+                        child: useScrollFallback
+                            ? LayoutBuilder(
+                                builder: (context, innerConstraints) => SingleChildScrollView(
+                                  child: ConstrainedBox(
+                                    constraints: BoxConstraints(
+                                      minHeight: innerConstraints.maxHeight,
+                                    ),
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                                      children: _buildSurahHeadersAndText(
+                                        pageData,
+                                        widget.isDark,
+                                        widget.fontSize,
+                                        widget.audioState,
                                       ),
                                     ),
-                                  )
-                                : LayoutBuilder(
-                                    builder: (context, innerConstraints) => _buildMadinah15LinePage(
-                                      pageData: pageData,
-                                      pageLines: pageLines,
-                                      maxWidth: innerConstraints.maxWidth,
-                                      maxHeight: innerConstraints.maxHeight,
-                                      isDark: widget.isDark,
-                                      audioState: widget.audioState,
-                                    ),
                                   ),
-                          );
-                        },
-                      ),
-                    ),
+                                ),
+                              )
+                            : LayoutBuilder(
+                                builder: (context, innerConstraints) => _buildMadinah15LinePage(
+                                  pageData: pageData,
+                                  pageLines: pageLines,
+                                  maxWidth: innerConstraints.maxWidth,
+                                  maxHeight: innerConstraints.maxHeight,
+                                  isDark: widget.isDark,
+                                  audioState: widget.audioState,
+                                ),
+                              ),
+                      );
+                    },
                   ),
                 ),
 
@@ -1182,7 +1156,7 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
     }
 
     int flexForLine(int ln) {
-      if (combinedSurahBasmalahAt.containsKey(ln)) return 19;
+      if (combinedSurahBasmalahAt.containsKey(ln)) return 20;
       if (surahBannerAt.containsKey(ln)) return 12;
       return 10;
     }
@@ -1192,15 +1166,15 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
         : [for (int ln = 1; ln <= 15; ln++) flexForLine(ln)].fold(0, (a, b) => a + b);
 
     final slotHeight = (maxHeight * 10 / (totalFlex > 0 ? totalFlex : 150)).clamp(20.0, 84.0);
-    // Responsive Madinah sizing: ~21-23 sp on phones, scaling proportionally on tablets,
-    // while keeping >= 1.68 vertical line-height clearance so Tashkeel never collides.
+    // Bold, large Madinah sizing across all 604 pages: maximize readability edge-to-edge
+    // while keeping 1.62 vertical line-height clearance so Tashkeel never collides.
     final isTablet = maxWidth >= 500;
-    final sizeFactor = (widget.fontSize / 20.5).clamp(0.90, 1.12);
-    final widthIdealSize = (maxWidth / 16.5).clamp(20.5, isTablet ? 31.0 : 23.2);
-    final maxFontBySlotHeight = ((slotHeight - 3.0) / 1.68).clamp(13.0, 32.0);
+    final sizeFactor = (widget.fontSize / 20.5).clamp(0.92, 1.15);
+    final widthIdealSize = (maxWidth / 14.0).clamp(22.5, isTablet ? 34.0 : 27.2);
+    final maxFontBySlotHeight = ((slotHeight - 1.0) / 1.62).clamp(15.0, 34.0);
     final rawBaseFontSize = math
         .min(widthIdealSize * sizeFactor, maxFontBySlotHeight)
-        .clamp(14.0, isTablet ? 32.0 : 24.5);
+        .clamp(15.0, isTablet ? 34.0 : 27.5);
 
     // Measure every text line at rawBaseFontSize and apply a single uniform scale
     // across all 15 lines of the page so no single line shrinks inconsistently.
@@ -1222,9 +1196,10 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
       fontFamily: 'MadinahMushaf',
       fontFamilyFallback: quranFontFallback,
       fontSize: rawBaseFontSize,
-      height: 1.68,
+      fontWeight: FontWeight.w600,
+      height: 1.62,
     );
-    final medallionMeasureSize = (rawBaseFontSize * 0.96).clamp(18.0, 29.0) + 4.0;
+    final medallionMeasureSize = (rawBaseFontSize * 0.96).clamp(18.0, 29.0) + 3.0;
     double widestLine = 0;
     for (final ln in activeLines) {
       if (surahBannerAt.containsKey(ln) ||
@@ -1234,7 +1209,7 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
       }
       final lineTokens = pageLines[ln];
       if (lineTokens == null || lineTokens.isEmpty) continue;
-      double w = (lineTokens.length - 1) * rawBaseFontSize * 0.24;
+      double w = (lineTokens.length - 1) * rawBaseFontSize * 0.16;
       for (final t in lineTokens) {
         w += t.isEndMarker
             ? medallionMeasureSize
@@ -1242,19 +1217,28 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
       }
       if (w > widestLine) widestLine = w;
     }
-    final pageScale = widestLine > maxWidth ? (maxWidth * 0.985 / widestLine) : 1.0;
+    final pageScale = widestLine > maxWidth ? (maxWidth * 0.99 / widestLine) : 1.0;
     final baseFontSize = rawBaseFontSize * pageScale;
     final defaultColor = widget.palette.textColor;
+    final inkStrokeWidth = (baseFontSize * 0.020).clamp(0.40, 0.58);
 
     Widget buildSlot(int ln) {
       if (combinedSurahBasmalahAt.containsKey(ln)) {
         final combinedSlotHeight = (maxHeight * flexForLine(ln) / totalFlex).clamp(36.0, 108.0);
-        final bannerHeight = combinedSlotHeight * 0.56;
+        final bannerHeight = combinedSlotHeight * 0.52;
+        final basmalahStyle = TextStyle(
+          fontFamily: 'MadinahMushaf',
+          fontFamilyFallback: quranFontFallback,
+          fontSize: (baseFontSize * 0.96).clamp(15.0, 25.0),
+          fontWeight: FontWeight.w600,
+          color: defaultColor,
+          height: 1.45,
+        );
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Expanded(
-              flex: 56,
+              flex: 52,
               child: _buildCompactSurahBanner(
                 combinedSurahBasmalahAt[ln]!,
                 isDark,
@@ -1262,20 +1246,19 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
               ),
             ),
             Expanded(
-              flex: 44,
+              flex: 48,
               child: Center(
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
-                  child: Text(
-                    'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ',
-                    textDirection: TextDirection.rtl,
-                    style: TextStyle(
-                      fontFamily: 'MadinahMushaf',
-                      fontFamilyFallback: quranFontFallback,
-                      fontSize: (baseFontSize * 0.90).clamp(14.0, 23.0),
-                      color: widget.palette.accentColor,
-                      height: 1.45,
+                  child: CrispMadinahText(
+                    span: TextSpan(
+                      text: 'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ',
+                      style: basmalahStyle,
                     ),
+                    defaultColor: defaultColor,
+                    strokeWidth: inkStrokeWidth,
+                    maxLines: 1,
+                    softWrap: false,
                   ),
                 ),
               ),
@@ -1292,19 +1275,26 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
       }
 
       if (basmalahAt.contains(ln)) {
+        final basmalahStyle = TextStyle(
+          fontFamily: 'MadinahMushaf',
+          fontFamilyFallback: quranFontFallback,
+          fontSize: (baseFontSize * 1.0).clamp(15.0, 26.0),
+          fontWeight: FontWeight.w600,
+          color: defaultColor,
+          height: 1.45,
+        );
         return Center(
           child: FittedBox(
             fit: BoxFit.scaleDown,
-            child: Text(
-              'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ',
-              textDirection: TextDirection.rtl,
-              style: TextStyle(
-                fontFamily: 'MadinahMushaf',
-                fontFamilyFallback: quranFontFallback,
-                fontSize: (baseFontSize * 0.96).clamp(14.0, 24.0),
-                color: widget.palette.accentColor,
-                height: 1.45,
+            child: CrispMadinahText(
+              span: TextSpan(
+                text: 'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ',
+                style: basmalahStyle,
               ),
+              defaultColor: defaultColor,
+              strokeWidth: inkStrokeWidth,
+              maxLines: 1,
+              softWrap: false,
             ),
           ),
         );
@@ -1350,7 +1340,7 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
             numberText: token.text,
             baseFontSize: baseFontSize,
             ornamentColor: widget.palette.ornamentColor,
-            textColor: widget.palette.accentColor,
+            textColor: defaultColor,
             isHighlighted: isPlaying || isHighlighted,
           );
         } else if (widget.maskingMode == MaskingMode.fullyMasked && !isRevealed) {
@@ -1382,9 +1372,9 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
             fontFamily: 'MadinahMushaf',
             fontFamilyFallback: quranFontFallback,
             fontSize: baseFontSize,
+            fontWeight: FontWeight.w600,
             color: defaultColor,
-            backgroundColor: highlightBg,
-            height: 1.68,
+            height: 1.62,
           );
 
           final ayahSegs = tajweedSegmentsByKey[token.ayahKey];
@@ -1396,8 +1386,8 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
                 )
               : [TajweedSegment(text: token.text)];
 
-          child = Text.rich(
-            TextSpan(
+          final crispWord = CrispMadinahText(
+            span: TextSpan(
               children: wordSegs
                   .map(
                     (seg) => TextSpan(
@@ -1409,7 +1399,8 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
                   )
                   .toList(),
             ),
-            textDirection: TextDirection.rtl,
+            defaultColor: defaultColor,
+            strokeWidth: inkStrokeWidth,
             textHeightBehavior: const TextHeightBehavior(
               applyHeightToFirstAscent: false,
               applyHeightToLastDescent: false,
@@ -1417,6 +1408,16 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
             maxLines: 1,
             softWrap: false,
           );
+
+          child = highlightBg == null
+              ? crispWord
+              : DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: highlightBg,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  child: crispWord,
+                );
         }
 
         tokenWidgets.add(
@@ -1638,21 +1639,28 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
         widgets.add(_buildSurahBanner(firstAyah.surahName, isDark));
 
         // Basmalah rendered once cleanly above Ayah 1 (for Surahs other than Fatihah & Tawbah)
+        final fallbackStrokeWidth = (fontSize * 0.020).clamp(0.40, 0.58);
         if (firstAyah.surahNumber != 9 && firstAyah.surahNumber != 1) {
           widgets.add(
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 4),
               child: Center(
-                child: Text(
-                  'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ',
-                  textDirection: TextDirection.rtl,
-                  style: TextStyle(
-                    fontFamily: 'MadinahMushaf',
-                    fontFamilyFallback: const ['UthmanicHafs', 'AmiriQuran', 'Amiri'],
-                    fontSize: (fontSize * 0.92).clamp(17.0, 26.0),
-                    color: widget.palette.accentColor,
-                    height: 1.55,
+                child: CrispMadinahText(
+                  span: TextSpan(
+                    text: 'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ',
+                    style: TextStyle(
+                      fontFamily: 'MadinahMushaf',
+                      fontFamilyFallback: const ['UthmanicHafs', 'AmiriQuran', 'Amiri'],
+                      fontSize: (fontSize * 0.96).clamp(18.0, 28.0),
+                      fontWeight: FontWeight.w600,
+                      color: widget.palette.textColor,
+                      height: 1.55,
+                    ),
                   ),
+                  defaultColor: widget.palette.textColor,
+                  strokeWidth: fallbackStrokeWidth,
+                  maxLines: 1,
+                  softWrap: false,
                 ),
               ),
             ),
@@ -1688,7 +1696,8 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
           fontFamily: 'MadinahMushaf',
           fontFamilyFallback: const ['UthmanicHafs', 'AmiriQuran', 'Amiri'],
           fontSize: fontSize,
-          height: 1.72,
+          fontWeight: FontWeight.w600,
+          height: 1.68,
           background: highlightPaint,
           color: widget.palette.textColor,
         );
@@ -1751,7 +1760,7 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
                   numberText: '${ayah.numberInSurah}',
                   baseFontSize: fontSize,
                   ornamentColor: widget.palette.ornamentColor,
-                  textColor: widget.palette.accentColor,
+                  textColor: widget.palette.textColor,
                   isHighlighted: isPlaying || isHighlighted,
                 ),
               ),
@@ -1764,12 +1773,13 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
       widgets.add(
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 4),
-          child: Text.rich(
-            TextSpan(children: groupSpans),
+          child: CrispMadinahText(
+            span: TextSpan(children: groupSpans),
+            defaultColor: widget.palette.textColor,
+            strokeWidth: (fontSize * 0.020).clamp(0.40, 0.58),
             textAlign: (page.pageNumber <= 2 || group.length <= 3)
                 ? TextAlign.center
                 : TextAlign.justify,
-            textDirection: TextDirection.rtl,
           ),
         ),
       );
