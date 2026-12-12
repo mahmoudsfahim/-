@@ -2,7 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../theme/app_colors.dart';
 
-/// شاشة بداية خفيفة تعرض اسم التطبيق «جُود» بالتشكيل الكامل عند التشغيل ثم تتلاشى بسلاسة.
+/// شاشة بداية خفيفة تعرض شعار التطبيق المتمركز مع الشعار النصي عند التشغيل ثم تتلاشى بسلاسة.
 class JoodSplashOverlay extends StatefulWidget {
   final Duration holdDuration;
   final Duration fadeDuration;
@@ -67,43 +67,18 @@ class _JoodSplashOverlayState extends State<JoodSplashOverlay> {
                   children: [
                     Image.asset(
                       'assets/images/app_icon.png',
-                      width: 136,
-                      height: 136,
+                      width: 168,
+                      height: 168,
                       fit: BoxFit.contain,
                       errorBuilder: (_, __, ___) => const _SplashEmblem(),
                     ),
-                    const SizedBox(height: 14),
-                    const Padding(
-                      padding: EdgeInsets.only(top: 8, bottom: 4, left: 16, right: 16),
-                      child: Text(
-                        'جُود',
-                        textAlign: TextAlign.center,
-                        textHeightBehavior: TextHeightBehavior(
-                          applyHeightToFirstAscent: true,
-                          applyHeightToLastDescent: true,
-                        ),
-                        strutStyle: StrutStyle(
-                          fontFamily: 'Amiri',
-                          fontSize: 48,
-                          height: 1.65,
-                          forceStrutHeight: true,
-                        ),
-                        style: TextStyle(
-                          fontFamily: 'Amiri',
-                          fontSize: 48,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFFFAF6EE),
-                          height: 1.65,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 18),
                     const Text(
                       'منصة إتقان القرآن وأحكام التجويد',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontFamily: 'Cairo',
-                        fontSize: 13.5,
+                        fontSize: 14,
                         fontWeight: FontWeight.w600,
                         color: AppColors.accentGoldLight,
                       ),

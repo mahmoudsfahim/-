@@ -9,13 +9,13 @@ import '../../../core/services/daily_verse_service.dart';
 import '../../../core/services/hijri_calendar_service.dart';
 import '../../../core/services/user_progress_service.dart';
 import '../../../core/theme/app_colors.dart';
-import '../../../core/widgets/brand_logo.dart';
 import '../../../core/widgets/main_scaffold.dart';
 import '../../../core/widgets/responsive_container.dart';
 import '../../../core/widgets/state_views.dart';
 import '../../jannah/data/jannah_service.dart';
 import '../../jannah/domain/models/jannah_models.dart';
 import '../../settings/presentation/settings_screen.dart';
+import 'widgets/daily_wird_progress_badge.dart';
 import 'widgets/hijri_calendar_card.dart';
 
 class HomeScreen extends ConsumerWidget {
@@ -97,14 +97,22 @@ class HomeScreen extends ConsumerWidget {
     return Scaffold(
       body: Column(
         children: [
-          _buildIntegratedHeader(context, hijriOffset, isDark),
+          _buildIntegratedHeader(context, ref, progress, hijriOffset, isDark),
           Expanded(child: bodyContent),
         ],
       ),
     );
   }
 
-  Widget _buildIntegratedHeader(BuildContext context, int hijriOffset, bool isDark) {
+  Widget _buildIntegratedHeader(
+    BuildContext context,
+    WidgetRef ref,
+    UserProgressState progress,
+    int hijriOffset,
+    bool isDark,
+  ) {
+    final dailyGoal = progress.khatmaPlan.dailyGoal.clamp(1, 604);
+    final wirdProgress = (progress.todayPagesCount / dailyGoal).clamp(0.0, 1.0);
     final now = DateTime.now();
     final hijri = HijriCalendarService.fromGregorian(now, dayOffset: hijriOffset);
     final daysToRajab = HijriCalendarService.daysUntilNextRajab(now, dayOffset: hijriOffset);
@@ -139,20 +147,64 @@ class HomeScreen extends ConsumerWidget {
             children: [
               Row(
                 children: [
-                  IconButton(
-                    tooltip: 'القائمة الجانبية',
-                    icon: const Icon(Icons.menu_rounded, color: Colors.white),
-                    onPressed: () => mainScaffoldKey.currentState?.openDrawer(),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        tooltip: 'القائمة الجانبية',
+                        visualDensity: VisualDensity.compact,
+                        icon: const Icon(Icons.menu_rounded, color: Colors.white),
+                        onPressed: () => mainScaffoldKey.currentState?.openDrawer(),
+                      ),
+                      const SizedBox(width: 2),
+                      DailyWirdProgressBadge(
+                        size: 40,
+                        progress: wirdProgress,
+                        onTap: () => showDailyWirdQuickSummarySheet(context, ref),
+                      ),
+                    ],
                   ),
-                  const Expanded(
+                  Expanded(
                     child: Center(
                       child: FittedBox(
                         fit: BoxFit.scaleDown,
-                        child: BrandLogo(
-                          size: 30,
-                          showTagline: true,
-                          isCentered: true,
-                          onDarkBackground: true,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            const Padding(
+                              padding: EdgeInsets.only(top: 2),
+                              child: Text(
+                                'جَوِّدْ',
+                                textAlign: TextAlign.center,
+                                textHeightBehavior: TextHeightBehavior(
+                                  applyHeightToFirstAscent: false,
+                                  applyHeightToLastDescent: false,
+                                ),
+                                style: TextStyle(
+                                  fontFamily: 'Cairo',
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.textLight,
+                                  height: 1.12,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 1),
+                            Text(
+                              'منصة إتقان القرآن وأحكام التجويد',
+                              textAlign: TextAlign.center,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontFamily: 'Cairo',
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.accentGoldLight.withValues(alpha: 0.92),
+                                height: 1.15,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),

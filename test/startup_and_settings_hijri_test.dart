@@ -7,7 +7,7 @@ import 'package:jood_flutter/features/settings/presentation/settings_screen.dart
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  testWidgets('JoodSplashOverlay & BrandLogo render "جُود" with unclipped Amiri height', (tester) async {
+  testWidgets('JoodSplashOverlay hides redundant "جُود" text while BrandLogo renders "جُود" with unclipped Amiri height', (tester) async {
     await tester.pumpWidget(
       const MaterialApp(
         home: Stack(
@@ -30,12 +30,32 @@ void main() {
       ),
     );
 
-    final splashTexts = tester.widgetList<Text>(find.text('جُود')).toList();
-    expect(splashTexts.length, 2);
-    for (final text in splashTexts) {
-      expect(text.style?.fontFamily, 'Amiri');
-      expect((text.style?.height ?? 1.0), greaterThanOrEqualTo(1.4));
-    }
+    final brandTexts = tester.widgetList<Text>(find.text('جُود')).toList();
+    expect(brandTexts.length, 1);
+    expect(brandTexts.first.style?.fontFamily, 'Amiri');
+    expect((brandTexts.first.style?.height ?? 1.0), greaterThanOrEqualTo(1.4));
+
+    final splashImageFinder = find.descendant(
+      of: find.byType(JoodSplashOverlay),
+      matching: find.byType(Image),
+    );
+    expect(splashImageFinder, findsOneWidget);
+    expect(tester.widget<Image>(splashImageFinder).width, 168);
+
+    expect(
+      find.descendant(
+        of: find.byType(JoodSplashOverlay),
+        matching: find.text('جُود'),
+      ),
+      findsNothing,
+    );
+    expect(
+      find.descendant(
+        of: find.byType(JoodSplashOverlay),
+        matching: find.text('منصة إتقان القرآن وأحكام التجويد'),
+      ),
+      findsOneWidget,
+    );
 
     await tester.pump(const Duration(milliseconds: 450));
     expect(tester.takeException(), isNull);
