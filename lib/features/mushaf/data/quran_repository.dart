@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
+import '../../../core/data/database_helper.dart';
 import '../../../core/data/local_database.dart';
 import '../domain/models/ayah.dart';
 
@@ -549,52 +550,82 @@ class QuranRepository {
     }
   }
 
-  /// Fetch Tafseer Al-Muyassar for a specific Ayah (Local SQLite first, then cache, then network)
-  Future<String> getAyahTafseer(int surahNumber, int ayahNumberInSurah) async {
-    final key = '$surahNumber:$ayahNumberInSurah';
+  /// Fetch Tafseer Al-Muyassar for a specific Ayah (`tafsir_cache` -> pre-bundled SQLite -> cache -> network)
+  Future<String> getAyahTafseer(
+    int surahNumber,
+    int ayahNumberInSurah, {
+    String sourceId = 'ar.muyassar',
+  }) async {
+    final key = '$sourceId:$surahNumber:$ayahNumberInSurah';
+    final legacyKey = '$surahNumber:$ayahNumberInSurah';
     if (_tafseerCache.containsKey(key)) {
       return _tafseerCache[key]!;
     }
 
-    // 1. Try local SQLite
-    try {
-      final db = await _ensureDatabase();
-      if (db != null && db.isOpen) {
-        final List<Map<String, dynamic>> res = await db.query(
-          'ayahs',
-          columns: ['tafseer'],
-          where: 'surah_number = ? AND number_in_surah = ?',
-          whereArgs: [surahNumber, ayahNumberInSurah],
-          limit: 1,
-        );
-        if (res.isNotEmpty) {
-          final tafseer = res.first['tafseer'] as String?;
-          if (tafseer != null && tafseer.trim().isNotEmpty) {
-            _tafseerCache[key] = tafseer;
-            return tafseer;
+    // 1. Try persistent jood_quran.db tafsir_cache first
+    final sqlCached = await DatabaseHelper.instance.getCachedTafsir(
+      surahNumber,
+      ayahNumberInSurah,
+      sourceId: sourceId,
+    );
+    if (sqlCached != null && sqlCached.trim().isNotEmpty) {
+      _tafseerCache[key] = sqlCached;
+      return sqlCached;
+    }
+
+    // 2. Try pre-bundled quran.db SQLite (ar.muyassar)
+    if (sourceId == 'ar.muyassar') {
+      try {
+        final db = await _ensureDatabase();
+        if (db != null && db.isOpen) {
+          final List<Map<String, dynamic>> res = await db.query(
+            'ayahs',
+            columns: ['tafseer'],
+            where: 'surah_number = ? AND number_in_surah = ?',
+            whereArgs: [surahNumber, ayahNumberInSurah],
+            limit: 1,
+          );
+          if (res.isNotEmpty) {
+            final tafseer = res.first['tafseer'] as String?;
+            if (tafseer != null && tafseer.trim().isNotEmpty) {
+              _tafseerCache[key] = tafseer;
+              return tafseer;
+            }
           }
         }
-      }
-    } catch (_) {}
+      } catch (_) {}
+    }
 
-    // 2. Check SharedPreferences
+    // 3. Check SharedPreferences & migrate into tafsir_cache
     await _ensurePrefs();
-    final diskCached = _prefs?.getString('tafseer_$key');
+    final diskCached = _prefs?.getString('tafseer_$legacyKey');
     if (diskCached != null && diskCached.isNotEmpty) {
       _tafseerCache[key] = diskCached;
+      await DatabaseHelper.instance.cacheTafsir(
+        surahNumber: surahNumber,
+        ayahNumber: ayahNumberInSurah,
+        sourceId: sourceId,
+        tafsirText: diskCached,
+      );
       return diskCached;
     }
 
-    // 3. Online fetch
+    // 4. Online fetch & store in tafsir_cache for instant offline reading
     try {
       final response = await _dio.get(
-        'https://api.alquran.cloud/v1/ayah/$surahNumber:$ayahNumberInSurah/ar.muyassar',
+        'https://api.alquran.cloud/v1/ayah/$surahNumber:$ayahNumberInSurah/$sourceId',
       );
 
       if (response.statusCode == 200 && response.data != null) {
         final text = response.data['data']['text'] as String? ?? 'لا يوجد تفسير متاح حالياً.';
         _tafseerCache[key] = text;
-        _prefs?.setString('tafseer_$key', text);
+        _prefs?.setString('tafseer_$legacyKey', text);
+        await DatabaseHelper.instance.cacheTafsir(
+          surahNumber: surahNumber,
+          ayahNumber: ayahNumberInSurah,
+          sourceId: sourceId,
+          tafsirText: text,
+        );
         return text;
       }
     } catch (_) {}
@@ -602,16 +633,24 @@ class QuranRepository {
     return 'التفسير الميسر: يتطلب الاتصال بالإنترنت لتحميله، وسيتم حفظه محلياً تلقائياً بعد التحميل.';
   }
 
-  /// Fast offline search for ayahs matching query
-  /// Searches sanitized ayahs across all 6,236 verses handling both standard & Uthmani spelling.
+  /// Fast offline search for ayahs matching query using indexed `jood_quran.db`
+  /// (`ayahs.text_clean`) with seamless fallback to bundled JSON & network.
   Future<List<Ayah>> searchQuran(String query) async {
     final cleanQuery = normalizeArabic(query);
     final expandedQuery = normalizeUthmaniExpanded(query);
     if (cleanQuery.length < 2) return [];
 
+    // 1. Indexed SQLite search in jood_quran.db
+    try {
+      final dbResults = await DatabaseHelper.instance.searchAyahs(query);
+      if (dbResults != null) {
+        return dbResults;
+      }
+    } catch (_) {}
+
     final cleanSurahNames = await _ensureCleanSurahNames();
 
-    // 1. Ensure _allAyahsList is populated from SQLite (fast) or JSON fallback
+    // 2. Fallback: _allAyahsList from quran.db or bundled quran_uthmani.json
     if (_allAyahsList == null || _allAyahsList!.isEmpty) {
       try {
         final db = await _ensureDatabase();
@@ -643,8 +682,8 @@ class QuranRepository {
       }
     }
 
-    // 2. Search across all 6,236 sanitized ayahs (handles dagger Alif e.g. إبراهيم / الرحمن)
-    if (_allAyahsList != null && _allAyahsList!.isNotEmpty) {
+    // 3. Search across all 6,236 sanitized ayahs (handles dagger Alif e.g. إبراهيم / الرحمن)
+    if (_allAyahsList != null && _allAyahsList!.isEmpty == false) {
       final results = <Ayah>[];
       for (final ayah in _allAyahsList!) {
         final normPlain = normalizeArabic(ayah.text);
@@ -660,7 +699,7 @@ class QuranRepository {
       if (results.isNotEmpty) return results;
     }
 
-    // 3. Online search fallback
+    // 4. Online search fallback
     try {
       final response = await _dio.get(
         'https://api.alquran.cloud/v1/search/${Uri.encodeComponent(query)}/all/ar',

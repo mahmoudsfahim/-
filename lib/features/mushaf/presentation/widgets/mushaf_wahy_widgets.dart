@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../../core/services/audio_player_service.dart';
 import '../../../../core/services/user_progress_service.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../data/qcf_lines_repository.dart';
 import '../../data/quran_repository.dart';
 import '../../domain/models/ayah.dart';
 
@@ -369,12 +370,14 @@ Future<void> showMushafPaperThemeSheet(BuildContext context) {
 /// Classic Islamic vector cartouche for Surah titles (Wahy-style).
 class WahySurahHeaderOrnament extends StatelessWidget {
   final String surahName;
+  final int? surahNumber;
   final MushafPaperPalette palette;
   final double availableHeight;
 
   const WahySurahHeaderOrnament({
     super.key,
     required this.surahName,
+    this.surahNumber,
     required this.palette,
     required this.availableHeight,
   });
@@ -382,37 +385,51 @@ class WahySurahHeaderOrnament extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final verticalMargin = availableHeight < 28 ? 0.5 : 1.5;
+    final useQcfSurahGlyph = surahNumber != null && surahNumber! >= 1 && surahNumber! <= 114;
 
-    return Container(
-      margin: EdgeInsets.symmetric(vertical: verticalMargin, horizontal: 2),
-      child: CustomPaint(
-        painter: _IslamicSurahCartouchePainter(
-          strokeColor: palette.ornamentColor,
-          fillColor: palette.ornamentColor.withValues(alpha: palette.isDark ? 0.13 : 0.09),
-          accentColor: palette.accentColor.withValues(alpha: palette.isDark ? 0.45 : 0.25),
-        ),
-        child: Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: 28,
-            vertical: (availableHeight * 0.08).clamp(1.5, 4.5),
+    return Semantics(
+      label: 'سُورَةُ $surahName',
+      child: Container(
+        margin: EdgeInsets.symmetric(vertical: verticalMargin, horizontal: 2),
+        child: CustomPaint(
+          painter: _IslamicSurahCartouchePainter(
+            strokeColor: palette.ornamentColor,
+            fillColor: palette.ornamentColor.withValues(alpha: palette.isDark ? 0.13 : 0.09),
+            accentColor: palette.accentColor.withValues(alpha: palette.isDark ? 0.45 : 0.25),
           ),
-          child: Center(
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(
-                'سُورَةُ $surahName',
-                maxLines: 1,
-                textDirection: TextDirection.rtl,
-                textHeightBehavior: const TextHeightBehavior(
-                  applyHeightToFirstAscent: true,
-                  applyHeightToLastDescent: true,
-                ),
-                style: TextStyle(
-                  fontFamily: 'Amiri',
-                  fontSize: (availableHeight * 0.56).clamp(13.0, 21.0),
-                  fontWeight: FontWeight.bold,
-                  color: palette.accentColor,
-                  height: 1.3,
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: 28,
+              vertical: (availableHeight * 0.08).clamp(1.5, 4.5),
+            ),
+            child: Center(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  useQcfSurahGlyph
+                      ? qcfSurahNameGlyph(surahNumber!)
+                      : 'سُورَةُ $surahName',
+                  maxLines: 1,
+                  textDirection: TextDirection.rtl,
+                  textHeightBehavior: const TextHeightBehavior(
+                    applyHeightToFirstAscent: true,
+                    applyHeightToLastDescent: true,
+                  ),
+                  style: useQcfSurahGlyph
+                      ? TextStyle(
+                          fontFamily: 'SurahNames',
+                          fontFamilyFallback: const ['Amiri'],
+                          fontSize: (availableHeight * 0.72).clamp(16.0, 28.0),
+                          color: palette.accentColor,
+                          height: 1.2,
+                        )
+                      : TextStyle(
+                          fontFamily: 'Amiri',
+                          fontSize: (availableHeight * 0.56).clamp(13.0, 21.0),
+                          fontWeight: FontWeight.bold,
+                          color: palette.accentColor,
+                          height: 1.3,
+                        ),
                 ),
               ),
             ),

@@ -14,6 +14,8 @@ import '../../../core/widgets/responsive_container.dart';
 import '../../../core/widgets/state_views.dart';
 import '../../settings/presentation/settings_screen.dart';
 import '../data/mushaf_lines_repository.dart';
+import '../data/qcf_font_service.dart';
+import '../data/qcf_lines_repository.dart';
 import '../data/quran_repository.dart';
 import '../domain/models/ayah.dart';
 import 'widgets/mushaf_picker_sheets.dart';
@@ -938,31 +940,84 @@ class _MushafPageItem extends ConsumerStatefulWidget {
 class _MushafPageBundle {
   final MushafPageData pageData;
   final Map<int, List<MushafLineToken>> pageLines;
+  final Map<int, List<QcfLineToken>> qcfLines;
 
   const _MushafPageBundle({
     required this.pageData,
     required this.pageLines,
+    required this.qcfLines,
   });
 }
 
 class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
   late Future<_MushafPageBundle> _pageFuture;
   final List<TapGestureRecognizer> _recognizers = [];
+  String? _qcfPageFamily;
+  String? _qcfBasmalahFamily;
+  QcfInkVariant? _requestedVariant;
 
   @override
   void initState() {
     super.initState();
     _loadPage();
+    _syncAndLoadQcfFonts();
+  }
+
+  @override
+  void didUpdateWidget(covariant _MushafPageItem oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.pageNumber != widget.pageNumber) {
+      _loadPage();
+      _syncAndLoadQcfFonts();
+    } else if (oldWidget.isDark != widget.isDark ||
+        oldWidget.tajweedColorsEnabled != widget.tajweedColorsEnabled) {
+      _syncAndLoadQcfFonts();
+    }
+  }
+
+  void _syncAndLoadQcfFonts() {
+    final qcfService = ref.read(qcfFontServiceProvider);
+    final variant = QcfInkVariant.resolve(
+      isDark: widget.isDark,
+      tajweedEnabled: widget.tajweedColorsEnabled,
+    );
+    _requestedVariant = variant;
+
+    final syncPage = qcfService.getLoadedFamilySync(widget.pageNumber, variant);
+    final syncBasmalah = qcfService.getLoadedFamilySync(1, variant);
+    _qcfPageFamily = syncPage;
+    _qcfBasmalahFamily = syncBasmalah;
+
+    if (syncPage == null || syncBasmalah == null) {
+      unawaited(() async {
+        final loadedPage = syncPage ??
+            await qcfService.ensurePageFont(widget.pageNumber, variant);
+        final loadedBasmalah = syncBasmalah ??
+            await qcfService.ensurePageFont(1, variant);
+        if (!mounted || _requestedVariant != variant) return;
+        if (loadedPage != _qcfPageFamily || loadedBasmalah != _qcfBasmalahFamily) {
+          setState(() {
+            _qcfPageFamily = loadedPage;
+            _qcfBasmalahFamily = loadedBasmalah;
+          });
+        }
+        qcfService.prefetchNeighbors(widget.pageNumber, variant);
+      }());
+    } else {
+      qcfService.prefetchNeighbors(widget.pageNumber, variant);
+    }
   }
 
   void _loadPage() {
     _pageFuture = Future.wait([
       ref.read(quranRepositoryProvider).getPageData(widget.pageNumber),
       ref.read(mushafLinesRepositoryProvider).getPageLines(widget.pageNumber),
+      ref.read(qcfLinesRepositoryProvider).getPageLines(widget.pageNumber),
     ]).then(
       (results) => _MushafPageBundle(
         pageData: results[0] as MushafPageData,
         pageLines: results[1] as Map<int, List<MushafLineToken>>,
+        qcfLines: results[2] as Map<int, List<QcfLineToken>>,
       ),
     );
   }
@@ -1011,6 +1066,7 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
         final bundle = snapshot.data;
         final pageData = bundle?.pageData;
         final pageLines = bundle?.pageLines ?? const <int, List<MushafLineToken>>{};
+        final qcfLines = bundle?.qcfLines ?? const <int, List<QcfLineToken>>{};
         if (pageData == null || pageData.ayahs.isEmpty) {
           return AppEmptyView(
             title: 'الصفحة ${widget.pageNumber} فارغة',
@@ -1023,7 +1079,9 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
         // Authentic 15-line Madinah Mushaf layout ("Wahy" style) fits all 15 lines cleanly
         // inside the viewport without clipping or vertical scrolling; falls back to scroll
         // only when user selects extra-large accessibility font (> 27pt) or lines data unavailable.
-        final useScrollFallback = pageLines.isEmpty || widget.fontSize >= 28.0;
+        final useQcfActive = _qcfPageFamily != null && qcfLines.isNotEmpty;
+        final hasLineData = useQcfActive ? qcfLines.isNotEmpty : pageLines.isNotEmpty;
+        final useScrollFallback = !hasLineData || widget.fontSize >= 28.0;
 
         return Container(
           color: widget.palette.background,
@@ -1065,6 +1123,9 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
                                 builder: (context, innerConstraints) => _buildMadinah15LinePage(
                                   pageData: pageData,
                                   pageLines: pageLines,
+                                  qcfLines: qcfLines,
+                                  qcfPageFamily: _qcfPageFamily,
+                                  qcfBasmalahFamily: _qcfBasmalahFamily,
                                   maxWidth: innerConstraints.maxWidth,
                                   maxHeight: innerConstraints.maxHeight,
                                   isDark: widget.isDark,
@@ -1089,52 +1150,72 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
   Widget _buildMadinah15LinePage({
     required MushafPageData pageData,
     required Map<int, List<MushafLineToken>> pageLines,
+    required Map<int, List<QcfLineToken>> qcfLines,
+    required String? qcfPageFamily,
+    required String? qcfBasmalahFamily,
     required double maxWidth,
     required double maxHeight,
     required bool isDark,
     required QuranAudioState audioState,
   }) {
+    final bool useQcf = qcfPageFamily != null && qcfLines.isNotEmpty;
+
     final Map<String, Ayah> ayahByKey = {
       for (final a in pageData.ayahs) '${a.surahNumber}:${a.numberInSurah}': a,
     };
 
     final Map<String, List<List<TajweedSegment>>> tajweedSegmentsByKey = {};
-    if (widget.tajweedColorsEnabled) {
+    if (!useQcf && widget.tajweedColorsEnabled) {
       for (final a in pageData.ayahs) {
         tajweedSegmentsByKey['${a.surahNumber}:${a.numberInSurah}'] =
             TajweedWordMapper.extractWordSegments(a);
       }
     }
 
+    bool lineHasTokens(int ln) => useQcf
+        ? (qcfLines[ln]?.isNotEmpty ?? false)
+        : (pageLines[ln]?.isNotEmpty ?? false);
+
     // Identify Surah Header & Basmalah blank slots (lines 1..15)
-    final Map<int, String> surahBannerAt = {};
+    final Map<int, ({int surahNumber, String surahName})> surahBannerAt = {};
     final Set<int> basmalahAt = {};
-    final Map<int, String> combinedSurahBasmalahAt = {};
+    final Map<int, ({int surahNumber, String surahName})> combinedSurahBasmalahAt = {};
 
     for (int ln = 1; ln <= 15; ln++) {
-      final tokens = pageLines[ln];
-      if (tokens == null || tokens.isEmpty) continue;
-      for (final t in tokens) {
-        if (t.ayahKey.endsWith(':1') && t.wordIndex == 0) {
-          final surahNum = int.tryParse(t.ayahKey.split(':')[0]) ?? 0;
-          final surahName = ayahByKey[t.ayahKey]?.surahName ?? pageData.primarySurahName;
+      final int count = useQcf
+          ? (qcfLines[ln]?.length ?? 0)
+          : (pageLines[ln]?.length ?? 0);
+      if (count == 0) continue;
+
+      for (int idx = 0; idx < count; idx++) {
+        final String ayahKey = useQcf
+            ? qcfLines[ln]![idx].ayahKey
+            : pageLines[ln]![idx].ayahKey;
+        final int wordIndex = useQcf
+            ? qcfLines[ln]![idx].wordIndex
+            : pageLines[ln]![idx].wordIndex;
+
+        if (ayahKey.endsWith(':1') && wordIndex == 0) {
+          final surahNum = int.tryParse(ayahKey.split(':')[0]) ?? 1;
+          final surahName = ayahByKey[ayahKey]?.surahName ?? pageData.primarySurahName;
+          final surahInfo = (surahNumber: surahNum, surahName: surahName);
           final prev1Empty = ln - 1 >= 1 &&
-              (pageLines[ln - 1]?.isEmpty ?? true) &&
+              !lineHasTokens(ln - 1) &&
               !surahBannerAt.containsKey(ln - 1) &&
               !basmalahAt.contains(ln - 1);
           final prev2Empty = ln - 2 >= 1 &&
-              (pageLines[ln - 2]?.isEmpty ?? true) &&
+              !lineHasTokens(ln - 2) &&
               !surahBannerAt.containsKey(ln - 2) &&
               !basmalahAt.contains(ln - 2);
 
           if (surahNum != 1 && surahNum != 9 && prev1Empty && prev2Empty) {
-            surahBannerAt[ln - 2] = surahName;
+            surahBannerAt[ln - 2] = surahInfo;
             basmalahAt.add(ln - 1);
           } else if (prev1Empty) {
             if (surahNum != 1 && surahNum != 9) {
-              combinedSurahBasmalahAt[ln - 1] = surahName;
+              combinedSurahBasmalahAt[ln - 1] = surahInfo;
             } else {
-              surahBannerAt[ln - 1] = surahName;
+              surahBannerAt[ln - 1] = surahInfo;
             }
           }
           break;
@@ -1145,9 +1226,8 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
     final isIntroPage = pageData.pageNumber <= 2;
     final List<int> activeLines = [];
     for (int ln = 1; ln <= 15; ln++) {
-      final hasTokens = (pageLines[ln]?.isNotEmpty ?? false);
       if (!isIntroPage ||
-          hasTokens ||
+          lineHasTokens(ln) ||
           surahBannerAt.containsKey(ln) ||
           basmalahAt.contains(ln) ||
           combinedSurahBasmalahAt.containsKey(ln)) {
@@ -1166,15 +1246,15 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
         : [for (int ln = 1; ln <= 15; ln++) flexForLine(ln)].fold(0, (a, b) => a + b);
 
     final slotHeight = (maxHeight * 10 / (totalFlex > 0 ? totalFlex : 150)).clamp(20.0, 84.0);
-    // Bold, large KFGQPC Uthmanic Script HAFS sizing across all 604 pages:
+    // Bold, large QCF V4 (and UthmanicHafs Bold fallback) sizing across all 604 pages:
     // maximize readability edge-to-edge while keeping 1.64 line-height clearance for Tashkeel.
     final isTablet = maxWidth >= 500;
     final sizeFactor = (widget.fontSize / 20.5).clamp(0.92, 1.15);
-    final widthIdealSize = (maxWidth / 13.8).clamp(22.0, isTablet ? 34.0 : 27.5);
-    final maxFontBySlotHeight = ((slotHeight - 1.0) / 1.64).clamp(15.0, 34.0);
+    final widthIdealSize = (maxWidth / 13.8).clamp(22.0, isTablet ? 35.0 : 27.5);
+    final maxFontBySlotHeight = ((slotHeight - 1.0) / 1.64).clamp(15.0, 35.0);
     final rawBaseFontSize = math
         .min(widthIdealSize * sizeFactor, maxFontBySlotHeight)
-        .clamp(15.0, isTablet ? 34.0 : 27.5);
+        .clamp(15.0, isTablet ? 35.0 : 27.5);
 
     // Measure every text line at rawBaseFontSize and apply a single uniform scale
     // across all 15 lines of the page so no single line shrinks inconsistently.
@@ -1192,13 +1272,19 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
     }
 
     const quranFontFallback = ['AmiriQuran', 'Amiri'];
-    final wordMeasureStyle = TextStyle(
-      fontFamily: 'UthmanicHafs',
-      fontFamilyFallback: quranFontFallback,
-      fontSize: rawBaseFontSize,
-      fontWeight: FontWeight.bold,
-      height: 1.64,
-    );
+    final wordMeasureStyle = useQcf
+        ? TextStyle(
+            fontFamily: qcfPageFamily,
+            fontSize: rawBaseFontSize,
+            height: 1.64,
+          )
+        : TextStyle(
+            fontFamily: 'UthmanicHafs',
+            fontFamilyFallback: quranFontFallback,
+            fontSize: rawBaseFontSize,
+            fontWeight: FontWeight.bold,
+            height: 1.64,
+          );
     final medallionMeasureSize = (rawBaseFontSize * 0.96).clamp(18.0, 29.0) + 3.0;
     double widestLine = 0;
     for (final ln in activeLines) {
@@ -1207,39 +1293,74 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
           combinedSurahBasmalahAt.containsKey(ln)) {
         continue;
       }
-      final lineTokens = pageLines[ln];
-      if (lineTokens == null || lineTokens.isEmpty) continue;
-      double w = (lineTokens.length - 1) * rawBaseFontSize * 0.16;
-      for (final t in lineTokens) {
-        w += t.isEndMarker
-            ? medallionMeasureSize
-            : measureWidth(t.text, wordMeasureStyle);
+      if (useQcf) {
+        final qTokens = qcfLines[ln];
+        if (qTokens == null || qTokens.isEmpty) continue;
+        double w = (qTokens.length - 1) * rawBaseFontSize * 0.14;
+        for (final t in qTokens) {
+          w += measureWidth(t.codeV2, wordMeasureStyle);
+        }
+        if (w > widestLine) widestLine = w;
+      } else {
+        final lineTokens = pageLines[ln];
+        if (lineTokens == null || lineTokens.isEmpty) continue;
+        double w = (lineTokens.length - 1) * rawBaseFontSize * 0.16;
+        for (final t in lineTokens) {
+          w += t.isEndMarker
+              ? medallionMeasureSize
+              : measureWidth(t.text, wordMeasureStyle);
+        }
+        if (w > widestLine) widestLine = w;
       }
-      if (w > widestLine) widestLine = w;
     }
     final pageScale = widestLine > maxWidth ? (maxWidth * 0.99 / widestLine) : 1.0;
     final baseFontSize = rawBaseFontSize * pageScale;
     final defaultColor = widget.palette.textColor;
 
-    Widget buildSlot(int ln) {
-      if (combinedSurahBasmalahAt.containsKey(ln)) {
-        final combinedSlotHeight = (maxHeight * flexForLine(ln) / totalFlex).clamp(36.0, 108.0);
-        final bannerHeight = combinedSlotHeight * 0.52;
-        final basmalahStyle = TextStyle(
+    Widget buildBasmalahWidget(double targetFontSize) {
+      if (qcfBasmalahFamily != null) {
+        return Text(
+          '\uFC41 \uFC42 \uFC43 \uFC44',
+          textDirection: TextDirection.rtl,
+          maxLines: 1,
+          softWrap: false,
+          style: TextStyle(
+            fontFamily: qcfBasmalahFamily,
+            fontSize: targetFontSize,
+            color: defaultColor,
+            height: 1.45,
+          ),
+        );
+      }
+      return Text(
+        'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ',
+        textDirection: TextDirection.rtl,
+        maxLines: 1,
+        softWrap: false,
+        style: TextStyle(
           fontFamily: 'UthmanicHafs',
           fontFamilyFallback: quranFontFallback,
-          fontSize: (baseFontSize * 0.96).clamp(15.0, 25.0),
+          fontSize: targetFontSize,
           fontWeight: FontWeight.bold,
           color: defaultColor,
           height: 1.45,
-        );
+        ),
+      );
+    }
+
+    Widget buildSlot(int ln) {
+      if (combinedSurahBasmalahAt.containsKey(ln)) {
+        final info = combinedSurahBasmalahAt[ln]!;
+        final combinedSlotHeight = (maxHeight * flexForLine(ln) / totalFlex).clamp(36.0, 108.0);
+        final bannerHeight = combinedSlotHeight * 0.52;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Expanded(
               flex: 52,
               child: _buildCompactSurahBanner(
-                combinedSurahBasmalahAt[ln]!,
+                info.surahName,
+                info.surahNumber,
                 isDark,
                 bannerHeight,
               ),
@@ -1249,12 +1370,8 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
               child: Center(
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
-                  child: Text(
-                    'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ',
-                    textDirection: TextDirection.rtl,
-                    maxLines: 1,
-                    softWrap: false,
-                    style: basmalahStyle,
+                  child: buildBasmalahWidget(
+                    (baseFontSize * 0.96).clamp(15.0, 26.0),
                   ),
                 ),
               ),
@@ -1264,54 +1381,52 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
       }
 
       if (surahBannerAt.containsKey(ln)) {
+        final info = surahBannerAt[ln]!;
         final bannerHeight = isIntroPage
             ? slotHeight
             : (maxHeight * flexForLine(ln) / totalFlex).clamp(24.0, 84.0);
-        return _buildCompactSurahBanner(surahBannerAt[ln]!, isDark, bannerHeight);
+        return _buildCompactSurahBanner(
+          info.surahName,
+          info.surahNumber,
+          isDark,
+          bannerHeight,
+        );
       }
 
       if (basmalahAt.contains(ln)) {
-        final basmalahStyle = TextStyle(
-          fontFamily: 'UthmanicHafs',
-          fontFamilyFallback: quranFontFallback,
-          fontSize: (baseFontSize * 1.0).clamp(15.0, 26.0),
-          fontWeight: FontWeight.bold,
-          color: defaultColor,
-          height: 1.45,
-        );
         return Center(
           child: FittedBox(
             fit: BoxFit.scaleDown,
-            child: Text(
-              'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ',
-              textDirection: TextDirection.rtl,
-              maxLines: 1,
-              softWrap: false,
-              style: basmalahStyle,
+            child: buildBasmalahWidget(
+              (baseFontSize * 1.0).clamp(15.0, 27.0),
             ),
           ),
         );
       }
 
-      final tokens = pageLines[ln];
-      if (tokens == null || tokens.isEmpty) {
+      final qTokens = useQcf ? qcfLines[ln] : null;
+      final fallbackTokens = useQcf ? null : pageLines[ln];
+      final int lineCount = qTokens?.length ?? fallbackTokens?.length ?? 0;
+      if (lineCount == 0) {
         return const SizedBox.shrink();
       }
 
       final nextEmptyOrBanner = ln < 15 &&
-          ((pageLines[ln + 1]?.isEmpty ?? true) ||
+          (!lineHasTokens(ln + 1) ||
               surahBannerAt.containsKey(ln + 1) ||
               combinedSurahBasmalahAt.containsKey(ln + 1));
       final shouldCenter = isIntroPage ||
-          tokens.length <= 2 ||
-          (nextEmptyOrBanner && tokens.length <= 6);
+          lineCount <= 2 ||
+          (nextEmptyOrBanner && lineCount <= 6);
 
       final List<Widget> tokenWidgets = [];
-      for (int i = 0; i < tokens.length; i++) {
-        final token = tokens[i];
-        final ayah = ayahByKey[token.ayahKey];
+      for (int i = 0; i < lineCount; i++) {
+        final String ayahKey = useQcf ? qTokens![i].ayahKey : fallbackTokens![i].ayahKey;
+        final int wordIndex = useQcf ? qTokens![i].wordIndex : fallbackTokens![i].wordIndex;
+        final bool isEndMarker = useQcf ? qTokens![i].isEndMarker : fallbackTokens![i].isEndMarker;
+        final ayah = ayahByKey[ayahKey];
         final isPlaying = ayah != null && audioState.currentAyah?.number == ayah.number;
-        final isHighlighted = widget.highlightedAyahKey == token.ayahKey;
+        final isHighlighted = widget.highlightedAyahKey == ayahKey;
         final isRevealed = ayah != null && widget.revealedAyahs.contains(ayah.number);
 
         void handleTap() {
@@ -1328,90 +1443,149 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
             : (isHighlighted ? widget.palette.selectionHighlight : null);
 
         Widget child;
-        if (token.isEndMarker) {
-          child = MadinahAyahMedallion(
-            numberText: token.text,
-            baseFontSize: baseFontSize,
-            ornamentColor: widget.palette.ornamentColor,
-            textColor: defaultColor,
-            isHighlighted: isPlaying || isHighlighted,
-          );
-        } else if (widget.maskingMode == MaskingMode.fullyMasked && !isRevealed) {
-          child = Text(
-            '••••',
-            style: TextStyle(
-              fontFamily: 'UthmanicHafs',
-              fontFamilyFallback: quranFontFallback,
-              fontSize: baseFontSize,
-              fontWeight: FontWeight.bold,
-              color: AppColors.gold.withValues(alpha: 0.45),
-              height: 1.64,
-            ),
-          );
-        } else if (widget.maskingMode == MaskingMode.firstWord &&
-            !isRevealed &&
-            token.wordIndex > 0) {
-          child = Text(
-            '••••',
-            style: TextStyle(
-              fontFamily: 'UthmanicHafs',
-              fontFamilyFallback: quranFontFallback,
-              fontSize: baseFontSize,
-              fontWeight: FontWeight.bold,
-              color: AppColors.gold.withValues(alpha: 0.45),
-              height: 1.64,
-            ),
-          );
-        } else {
-          final baseStyle = TextStyle(
-            fontFamily: 'UthmanicHafs',
-            fontFamilyFallback: quranFontFallback,
-            fontSize: baseFontSize,
-            fontWeight: FontWeight.bold,
-            color: defaultColor,
-            height: 1.64,
-          );
-
-          final ayahSegs = tajweedSegmentsByKey[token.ayahKey];
-          final wordSegs = (widget.tajweedColorsEnabled && ayahSegs != null)
-              ? TajweedWordMapper.resolveTokenSegments(
-                  tokenText: token.text,
-                  preferredWordIndex: token.wordIndex,
-                  ayahWordSegments: ayahSegs,
-                )
-              : [TajweedSegment(text: token.text)];
-
-          final wordRichText = Text.rich(
-            TextSpan(
-              children: wordSegs
-                  .map(
-                    (seg) => TextSpan(
-                      text: seg.text,
-                      style: seg.rule == null
-                          ? baseStyle
-                          : baseStyle.copyWith(color: seg.rule!.colorForTheme(isDark)),
+        if (useQcf) {
+          final qToken = qTokens![i];
+          if (widget.maskingMode == MaskingMode.fullyMasked && !isRevealed && !isEndMarker) {
+            child = Text(
+              '••••',
+              style: TextStyle(
+                fontFamily: 'UthmanicHafs',
+                fontFamilyFallback: quranFontFallback,
+                fontSize: baseFontSize,
+                fontWeight: FontWeight.bold,
+                color: AppColors.gold.withValues(alpha: 0.45),
+                height: 1.64,
+              ),
+            );
+          } else if (widget.maskingMode == MaskingMode.firstWord &&
+              !isRevealed &&
+              !isEndMarker &&
+              wordIndex > 0) {
+            child = Text(
+              '••••',
+              style: TextStyle(
+                fontFamily: 'UthmanicHafs',
+                fontFamilyFallback: quranFontFallback,
+                fontSize: baseFontSize,
+                fontWeight: FontWeight.bold,
+                color: AppColors.gold.withValues(alpha: 0.45),
+                height: 1.64,
+              ),
+            );
+          } else {
+            final qcfWord = Text(
+              qToken.codeV2,
+              textDirection: TextDirection.rtl,
+              textHeightBehavior: const TextHeightBehavior(
+                applyHeightToFirstAscent: false,
+                applyHeightToLastDescent: false,
+              ),
+              maxLines: 1,
+              softWrap: false,
+              style: TextStyle(
+                fontFamily: qcfPageFamily,
+                fontSize: baseFontSize,
+                color: defaultColor,
+                height: 1.64,
+              ),
+            );
+            child = highlightBg == null
+                ? qcfWord
+                : DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: highlightBg,
+                      borderRadius: BorderRadius.circular(4),
                     ),
-                  )
-                  .toList(),
-            ),
-            textDirection: TextDirection.rtl,
-            textHeightBehavior: const TextHeightBehavior(
-              applyHeightToFirstAscent: false,
-              applyHeightToLastDescent: false,
-            ),
-            maxLines: 1,
-            softWrap: false,
-          );
+                    child: qcfWord,
+                  );
+          }
+        } else {
+          final token = fallbackTokens![i];
+          if (token.isEndMarker) {
+            child = MadinahAyahMedallion(
+              numberText: token.text,
+              baseFontSize: baseFontSize,
+              ornamentColor: widget.palette.ornamentColor,
+              textColor: defaultColor,
+              isHighlighted: isPlaying || isHighlighted,
+            );
+          } else if (widget.maskingMode == MaskingMode.fullyMasked && !isRevealed) {
+            child = Text(
+              '••••',
+              style: TextStyle(
+                fontFamily: 'UthmanicHafs',
+                fontFamilyFallback: quranFontFallback,
+                fontSize: baseFontSize,
+                fontWeight: FontWeight.bold,
+                color: AppColors.gold.withValues(alpha: 0.45),
+                height: 1.64,
+              ),
+            );
+          } else if (widget.maskingMode == MaskingMode.firstWord &&
+              !isRevealed &&
+              token.wordIndex > 0) {
+            child = Text(
+              '••••',
+              style: TextStyle(
+                fontFamily: 'UthmanicHafs',
+                fontFamilyFallback: quranFontFallback,
+                fontSize: baseFontSize,
+                fontWeight: FontWeight.bold,
+                color: AppColors.gold.withValues(alpha: 0.45),
+                height: 1.64,
+              ),
+            );
+          } else {
+            final baseStyle = TextStyle(
+              fontFamily: 'UthmanicHafs',
+              fontFamilyFallback: quranFontFallback,
+              fontSize: baseFontSize,
+              fontWeight: FontWeight.bold,
+              color: defaultColor,
+              height: 1.64,
+            );
 
-          child = highlightBg == null
-              ? wordRichText
-              : DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: highlightBg,
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                  child: wordRichText,
-                );
+            final ayahSegs = tajweedSegmentsByKey[token.ayahKey];
+            final wordSegs = (widget.tajweedColorsEnabled && ayahSegs != null)
+                ? TajweedWordMapper.resolveTokenSegments(
+                    tokenText: token.text,
+                    preferredWordIndex: token.wordIndex,
+                    ayahWordSegments: ayahSegs,
+                  )
+                : [TajweedSegment(text: token.text)];
+
+            final wordRichText = Text.rich(
+              TextSpan(
+                children: wordSegs
+                    .map(
+                      (seg) => TextSpan(
+                        text: seg.text,
+                        style: seg.rule == null
+                            ? baseStyle
+                            : baseStyle.copyWith(color: seg.rule!.colorForTheme(isDark)),
+                      ),
+                    )
+                    .toList(),
+              ),
+              textDirection: TextDirection.rtl,
+              textHeightBehavior: const TextHeightBehavior(
+                applyHeightToFirstAscent: false,
+                applyHeightToLastDescent: false,
+              ),
+              maxLines: 1,
+              softWrap: false,
+            );
+
+            child = highlightBg == null
+                ? wordRichText
+                : DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: highlightBg,
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: wordRichText,
+                  );
+          }
         }
 
         tokenWidgets.add(
@@ -1426,7 +1600,7 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
           ),
         );
 
-        if (shouldCenter && i < tokens.length - 1) {
+        if (shouldCenter && i < lineCount - 1) {
           tokenWidgets.add(SizedBox(width: baseFontSize * 0.28));
         }
       }
@@ -1478,9 +1652,15 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
     );
   }
 
-  Widget _buildCompactSurahBanner(String surahName, bool isDark, double availableHeight) {
+  Widget _buildCompactSurahBanner(
+    String surahName,
+    int surahNumber,
+    bool isDark,
+    double availableHeight,
+  ) {
     return WahySurahHeaderOrnament(
       surahName: surahName,
+      surahNumber: surahNumber,
       palette: widget.palette,
       availableHeight: availableHeight,
     );
@@ -1630,7 +1810,7 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
     for (final group in surahGroups) {
       final firstAyah = group.first;
       if (firstAyah.numberInSurah == 1) {
-        widgets.add(_buildSurahBanner(firstAyah.surahName, isDark));
+        widgets.add(_buildSurahBanner(firstAyah.surahName, firstAyah.surahNumber, isDark));
 
         // Basmalah rendered once cleanly above Ayah 1 (for Surahs other than Fatihah & Tawbah)
         if (firstAyah.surahNumber != 9 && firstAyah.surahNumber != 1) {
@@ -1780,13 +1960,14 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
     return widgets;
   }
 
-  Widget _buildSurahBanner(String surahName, bool isDark) {
+  Widget _buildSurahBanner(String surahName, int surahNumber, bool isDark) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: SizedBox(
         height: 44,
         child: WahySurahHeaderOrnament(
           surahName: surahName,
+          surahNumber: surahNumber,
           palette: widget.palette,
           availableHeight: 44,
         ),

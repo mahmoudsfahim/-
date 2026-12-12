@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:super_clipboard/super_clipboard.dart';
+import '../../../../core/data/database_helper.dart';
 import '../../../../core/services/audio_player_service.dart';
 import '../../../../core/services/user_progress_service.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -37,11 +38,25 @@ class _AyahActionSheetState extends ConsumerState<AyahActionSheet> {
   bool _isLoadingTafseer = false;
   List<Map<String, String>>? _vocabulary;
   bool _hasVocabulary = false;
+  String? _ayahNote;
 
   @override
   void initState() {
     super.initState();
     _checkVocabulary();
+    _loadAyahNote();
+  }
+
+  Future<void> _loadAyahNote() async {
+    final row = await DatabaseHelper.instance.getAyahNote(
+      widget.ayah.surahNumber,
+      widget.ayah.numberInSurah,
+    );
+    if (mounted && row != null) {
+      setState(() {
+        _ayahNote = row['note_text'] as String?;
+      });
+    }
   }
 
   void _checkVocabulary() async {
@@ -547,6 +562,35 @@ class _AyahActionSheetState extends ConsumerState<AyahActionSheet> {
                     SnackBar(content: Text(isBm ? 'تمت إزالة الإشارة المرجعية' : 'تم حفظ الإشارة المرجعية بنجاح')),
                   );
                 },
+              ),
+              const Divider(),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(
+                  (_ayahNote != null && _ayahNote!.isNotEmpty)
+                      ? Icons.edit_note_rounded
+                      : Icons.note_add_outlined,
+                  color: AppColors.gold,
+                ),
+                title: Text(
+                  (_ayahNote != null && _ayahNote!.isNotEmpty)
+                      ? 'ملاحظتي على الآية'
+                      : 'إضافة ملاحظة أو تدبّر',
+                  style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold),
+                ),
+                subtitle: (_ayahNote != null && _ayahNote!.isNotEmpty)
+                    ? Text(
+                        _ayahNote!,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontFamily: 'Cairo', fontSize: 12),
+                      )
+                    : const Text(
+                        'احفظ خواطرك وملاحظات الحفظ محلياً بدون إنترنت',
+                        style: TextStyle(fontFamily: 'Cairo', fontSize: 11),
+                      ),
+                trailing: const Icon(Icons.arrow_forward_ios, size: 14, color: AppColors.gold),
+                onTap: () => _showNoteEditorDialog(palette),
               ),
               const Divider(),
               ListTile(
@@ -1288,6 +1332,85 @@ class _AyahActionSheetState extends ConsumerState<AyahActionSheet> {
         );
       },
     );
+  }
+
+  Future<void> _showNoteEditorDialog(MushafPaperPalette palette) async {
+    final ctrl = TextEditingController(text: _ayahNote ?? '');
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    await showDialog<void>(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        backgroundColor: palette.surfaceBg,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text(
+          'ملاحظة على الآية (${widget.ayah.surahName}: ${widget.ayah.numberInSurah})',
+          style: TextStyle(
+            fontFamily: 'Cairo',
+            fontWeight: FontWeight.bold,
+            fontSize: 15,
+            color: palette.textColor,
+          ),
+        ),
+        content: TextField(
+          controller: ctrl,
+          maxLines: 4,
+          autofocus: true,
+          textDirection: TextDirection.rtl,
+          style: TextStyle(fontFamily: 'Cairo', fontSize: 13.5, color: palette.textColor),
+          decoration: InputDecoration(
+            hintText: 'اكتب تدبّراً أو تنبيهاً للتجويد والحفظ...',
+            hintStyle: TextStyle(fontFamily: 'Cairo', color: palette.subtleText),
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+          ),
+        ),
+        actions: [
+          if (_ayahNote != null && _ayahNote!.isNotEmpty)
+            TextButton(
+              onPressed: () async {
+                await DatabaseHelper.instance.deleteAyahNote(
+                  widget.ayah.surahNumber,
+                  widget.ayah.numberInSurah,
+                );
+                if (mounted) setState(() => _ayahNote = null);
+                if (dialogCtx.mounted) Navigator.pop(dialogCtx);
+                _notifyMessenger(messenger, 'تم حذف الملاحظة');
+              },
+              child: const Text(
+                'حذف',
+                style: TextStyle(fontFamily: 'Cairo', color: Colors.redAccent),
+              ),
+            ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogCtx),
+            child: const Text('إلغاء', style: TextStyle(fontFamily: 'Cairo')),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.deepEmerald,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () async {
+              final saved = ctrl.text.trim();
+              await DatabaseHelper.instance.saveAyahNote(
+                surahNumber: widget.ayah.surahNumber,
+                ayahNumber: widget.ayah.numberInSurah,
+                noteText: saved,
+              );
+              if (mounted) {
+                setState(() => _ayahNote = saved.isEmpty ? null : saved);
+              }
+              if (dialogCtx.mounted) Navigator.pop(dialogCtx);
+              _notifyMessenger(
+                messenger,
+                saved.isEmpty ? 'تم مسح الملاحظة' : 'تم حفظ الملاحظة محلياً',
+              );
+            },
+            child: const Text('حفظ', style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
+    ctrl.dispose();
   }
 
   Future<void> _fetchTafseer() async {

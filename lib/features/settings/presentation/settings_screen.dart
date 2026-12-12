@@ -14,6 +14,7 @@ import '../../../core/widgets/app_update_dialog.dart';
 import '../../../core/widgets/brand_logo.dart';
 import '../../../core/widgets/responsive_container.dart';
 import '../../jannah/data/jannah_overlay_service.dart';
+import '../../mushaf/data/qcf_font_service.dart';
 import '../../practice/domain/models/evaluation_models.dart';
 import '../../practice/services/gemini_recitation_service.dart';
 
@@ -490,6 +491,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     },
                   ),
                 ),
+                const Divider(height: 1),
+                _buildQcfOfflineFontsTile(context, ref),
               ],
             ),
           ),
@@ -1304,6 +1307,116 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               }
             },
             child: const Text('نعم، امسح كل البيانات', style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildQcfOfflineFontsTile(BuildContext context, WidgetRef ref) {
+    final qcfState = ref.watch(qcfFontsDownloadProvider);
+    final notifier = ref.read(qcfFontsDownloadProvider.notifier);
+
+    return ListTile(
+      leading: Icon(
+        qcfState.isComplete ? Icons.verified_rounded : Icons.font_download_outlined,
+        color: qcfState.isComplete ? Colors.green : AppColors.gold,
+      ),
+      title: const Text(
+        'تحميل جميع خطوط المصحف (أوفلاين)',
+        style: TextStyle(fontFamily: 'Cairo'),
+      ),
+      subtitle: qcfState.isDownloading
+          ? Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'جاري تحميل خطوط QCF V4: ${qcfState.cachedCount} من ${qcfState.totalPages} صفحة (${(qcfState.progress * 100).round()}%)',
+                    style: const TextStyle(fontFamily: 'Cairo', fontSize: 11),
+                  ),
+                  const SizedBox(height: 5),
+                  LinearProgressIndicator(
+                    value: qcfState.progress,
+                    color: AppColors.gold,
+                    backgroundColor: AppColors.gold.withValues(alpha: 0.2),
+                  ),
+                ],
+              ),
+            )
+          : Text(
+              qcfState.error != null
+                  ? qcfState.error!
+                  : qcfState.isComplete
+                      ? 'جميع الصفحات (${qcfState.totalPages}) جاهزة أوفلاين بالخط العثماني الملون QCF V4'
+                      : 'خطوط QCF V4 (${qcfState.cachedCount} من ${qcfState.totalPages} محمّلة) — يحافظ على خفة التطبيق',
+              style: TextStyle(
+                fontFamily: 'Cairo',
+                fontSize: 11,
+                color: qcfState.error != null ? Colors.redAccent : null,
+              ),
+            ),
+      trailing: qcfState.isDownloading
+          ? IconButton(
+              icon: const Icon(Icons.close_rounded),
+              tooltip: 'إيقاف التحميل',
+              onPressed: notifier.cancelDownload,
+            )
+          : qcfState.isComplete
+              ? IconButton(
+                  icon: const Icon(Icons.delete_outline, color: Colors.redAccent),
+                  tooltip: 'حذف الخطوط المخزنة',
+                  onPressed: () => _confirmClearQcfFonts(context, ref),
+                )
+              : IconButton(
+                  icon: const Icon(Icons.cloud_download_outlined, color: AppColors.gold),
+                  tooltip: 'تحميل الكل',
+                  onPressed: notifier.downloadAllFonts,
+                ),
+      onTap: qcfState.isDownloading
+          ? null
+          : qcfState.isComplete
+              ? () => _confirmClearQcfFonts(context, ref)
+              : notifier.downloadAllFonts,
+    );
+  }
+
+  void _confirmClearQcfFonts(BuildContext context, WidgetRef ref) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text(
+          'حذف خطوط المصحف المخزنة',
+          style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold),
+        ),
+        content: const Text(
+          'سيتم حذف ملفات خطوط QCF V4 المحمّلة مؤقتاً من مساحة الجهاز، وسيعتمد المصحف على الخط العثماني المدمج حتى تعيد تحميلها.',
+          style: TextStyle(fontFamily: 'Cairo', fontSize: 13, height: 1.5),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('إلغاء', style: TextStyle(fontFamily: 'Cairo')),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () async {
+              Navigator.pop(ctx);
+              await ref.read(qcfFontsDownloadProvider.notifier).clearDownloadedFonts();
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('تم حذف خطوط المصحف المخزنة', style: TextStyle(fontFamily: 'Cairo')),
+                  ),
+                );
+              }
+            },
+            child: const Text('حذف', style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold)),
           ),
         ],
       ),

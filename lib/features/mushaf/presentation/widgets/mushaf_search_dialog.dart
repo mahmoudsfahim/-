@@ -219,15 +219,19 @@ class _MushafSearchDialogState extends ConsumerState<MushafSearchDialog> {
   }
 
   Future<void> _performAyahSearch(String query) async {
-    if (query.trim().length < 2) {
-      setState(() => _ayahResults = []);
+    final trimmed = query.trim();
+    if (trimmed.length < 2) {
+      setState(() {
+        _ayahResults = [];
+        _isSearching = false;
+      });
       return;
     }
 
     setState(() => _isSearching = true);
     final repo = ref.read(quranRepositoryProvider);
-    final results = await repo.searchQuran(query);
-    if (mounted) {
+    final results = await repo.searchQuran(trimmed);
+    if (mounted && _controller.text.trim() == trimmed) {
       setState(() {
         _ayahResults = results;
         _isSearching = false;

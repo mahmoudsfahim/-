@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../data/database_helper.dart';
 import '../data/local_database.dart';
 
 class KhatmaPlan {
@@ -264,6 +266,7 @@ class UserProgressNotifier extends StateNotifier<UserProgressState> {
 
   Future<void> _init() async {
     _prefs = await SharedPreferences.getInstance();
+    unawaited(DatabaseHelper.instance.ensureSeeded());
     await _loadFromLocalDb();
   }
 
@@ -300,21 +303,56 @@ class UserProgressNotifier extends StateNotifier<UserProgressState> {
           ? KhatmaPlan.fromDb(khatmaRow)
           : KhatmaPlan(startDate: DateTime.now(), dailyGoal: dailyGoal);
 
-      // 3. Bookmarks from SQLite
-      final bookmarkRows = await _localDb.getBookmarks();
+      // 3. Bookmarks from jood_quran.db (migrating SharedPreferences & legacy SQLite smoothly)
+      final legacyBookmarkRows = await _localDb.getBookmarks();
+      await DatabaseHelper.instance.migrateLegacyBookmarks(
+        prefs: _prefs,
+        legacyDbBookmarks: legacyBookmarkRows,
+      );
+
+      final Map<String, BookmarkItem> legacyByKey = {};
+      for (final r in legacyBookmarkRows) {
+        final item = BookmarkItem.fromDb(r);
+        legacyByKey['${item.surahNumber}:${item.ayahNumber}'] = item;
+      }
+      for (final str in (_prefs?.getStringList('jood_bookmarks') ?? const <String>[])) {
+        try {
+          final item = BookmarkItem.fromJson(jsonDecode(str) as Map<String, dynamic>);
+          legacyByKey.putIfAbsent('${item.surahNumber}:${item.ayahNumber}', () => item);
+        } catch (_) {}
+      }
+
+      final quranDbBookmarks = await DatabaseHelper.instance.getBookmarks();
       List<BookmarkItem> bookmarks = [];
-      if (bookmarkRows.isNotEmpty) {
-        bookmarks = bookmarkRows.map((r) => BookmarkItem.fromDb(r)).toList();
+      if (quranDbBookmarks.isNotEmpty) {
+        for (final r in quranDbBookmarks) {
+          final sNum = r['surah_number'] as int;
+          final aNum = r['ayah_number'] as int;
+          final pNum = r['page_number'] as int;
+          final key = '$sNum:$aNum';
+          final meta = legacyByKey[key];
+          final hydratedAyah = (meta == null || meta.ayahText.isEmpty)
+              ? await DatabaseHelper.instance.getAyah(sNum, aNum)
+              : null;
+          bookmarks.add(
+            BookmarkItem(
+              id: 'jq_${r['id']}',
+              surahNumber: sNum,
+              surahName: meta?.surahName ?? hydratedAyah?.surahName ?? 'سورة $sNum',
+              ayahNumber: aNum,
+              pageNumber: pNum,
+              ayahText: meta?.ayahText ?? hydratedAyah?.text ?? '',
+              label: (r['label'] as String? ?? 'علامة حفظ').isEmpty
+                  ? 'علامة حفظ'
+                  : r['label'] as String,
+              colorHex: meta?.colorHex ?? '#C5A059',
+              createdAt: DateTime.tryParse(r['created_at'] as String? ?? '') ??
+                  DateTime.now(),
+            ),
+          );
+        }
       } else {
-        // Fallback to SharedPreferences
-        final bookmarksRaw = _prefs?.getStringList('jood_bookmarks') ?? [];
-        bookmarks = bookmarksRaw.map((str) {
-          try {
-            return BookmarkItem.fromJson(jsonDecode(str) as Map<String, dynamic>);
-          } catch (_) {
-            return null;
-          }
-        }).whereType<BookmarkItem>().toList();
+        bookmarks = legacyByKey.values.toList();
       }
 
       // 4. Memorization records from SQLite (single source of truth -> no double counting)
@@ -520,6 +558,10 @@ class UserProgressNotifier extends StateNotifier<UserProgressState> {
       final item = state.bookmarks[existingIndex];
       updatedList = List.from(state.bookmarks)..removeAt(existingIndex);
       await _localDb.deleteBookmark(item.id);
+      await DatabaseHelper.instance.deleteBookmark(
+        surahNumber: surahNumber,
+        ayahNumber: ayahNumber,
+      );
     } else {
       final newBookmark = BookmarkItem(
         id: '${surahNumber}_${ayahNumber}_${DateTime.now().millisecondsSinceEpoch}',
@@ -534,6 +576,13 @@ class UserProgressNotifier extends StateNotifier<UserProgressState> {
       );
       updatedList = [newBookmark, ...state.bookmarks];
       await _localDb.insertBookmark(newBookmark.toDb());
+      await DatabaseHelper.instance.upsertBookmark(
+        surahNumber: surahNumber,
+        ayahNumber: ayahNumber,
+        pageNumber: pageNumber,
+        label: newBookmark.label,
+        createdAt: newBookmark.createdAt.toIso8601String(),
+      );
     }
 
     state = state.copyWith(bookmarks: updatedList);
@@ -550,9 +599,16 @@ class UserProgressNotifier extends StateNotifier<UserProgressState> {
   }
 
   Future<void> removeBookmark(String id) async {
+    final removed = state.bookmarks.where((b) => b.id == id).toList();
     final updatedList = state.bookmarks.where((b) => b.id != id).toList();
     state = state.copyWith(bookmarks: updatedList);
     await _localDb.deleteBookmark(id);
+    for (final b in removed) {
+      await DatabaseHelper.instance.deleteBookmark(
+        surahNumber: b.surahNumber,
+        ayahNumber: b.ayahNumber,
+      );
+    }
     await _prefs?.setStringList(
       'jood_bookmarks',
       updatedList.map((b) => jsonEncode(b.toJson())).toList(),
@@ -570,6 +626,7 @@ class UserProgressNotifier extends StateNotifier<UserProgressState> {
   /// Reset all stored progress, bookmarks, and SQLite tables
   Future<void> clearAllData() async {
     await _localDb.clearAll();
+    await DatabaseHelper.instance.clearBookmarks();
     state = UserProgressState(khatmaPlan: KhatmaPlan(startDate: DateTime.now()));
     await _prefs?.remove('jood_last_read_page');
     await _prefs?.remove('jood_read_pages');

@@ -57,6 +57,7 @@ dev_dependencies:
     sdk: flutter
   flutter_lints: ^5.0.0
   flutter_launcher_icons: ^0.14.3
+  sqflite_common_ffi: ^2.4.0+3
 
 flutter_launcher_icons:
   android: true
@@ -77,6 +78,7 @@ flutter:
     - assets/fonts/
     - assets/data/
     - assets/data/mushaf_lines.json
+    - assets/data/qcf_v4_lines.json.gz
     - assets/data/quran_uthmani.json
     - assets/data/surahs.json
     - assets/data/juz.json
@@ -103,3 +105,6 @@ flutter:
     - family: AmiriQuran
       fonts:
         - asset: assets/fonts/AmiriQuran-Regular.ttf
+    - family: SurahNames
+      fonts:
+        - asset: assets/fonts/SurahNames.ttf

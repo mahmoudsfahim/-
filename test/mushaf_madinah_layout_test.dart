@@ -62,6 +62,10 @@ void main() {
       ..addFont(rootBundle.load('assets/fonts/UthmanicHafs.ttf'))
       ..addFont(rootBundle.load('assets/fonts/UthmanicHafs-Bold.ttf'));
     await loader.load();
+
+    final surahLoader = FontLoader('SurahNames')
+      ..addFont(rootBundle.load('assets/fonts/SurahNames.ttf'));
+    await surahLoader.load();
   });
 
   final samplePage3 = MushafPageData(
