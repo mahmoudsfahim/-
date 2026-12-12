@@ -58,24 +58,22 @@ class _JoodSplashOverlayState extends State<JoodSplashOverlay> {
             type: MaterialType.transparency,
             child: DecoratedBox(
             decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                colors: [
-                  Color(0xFF0A2E22),
-                  Color(0xFF103F2E),
-                  Color(0xFF15533D),
-                ],
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-              ),
+              color: Color(0xFF0F3D2E),
             ),
-            child: const SafeArea(
+            child: SafeArea(
               child: Center(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    _SplashEmblem(),
-                    SizedBox(height: 18),
-                    Padding(
+                    Image.asset(
+                      'assets/images/app_icon.png',
+                      width: 136,
+                      height: 136,
+                      fit: BoxFit.contain,
+                      errorBuilder: (_, __, ___) => const _SplashEmblem(),
+                    ),
+                    const SizedBox(height: 14),
+                    const Padding(
                       padding: EdgeInsets.only(top: 8, bottom: 4, left: 16, right: 16),
                       child: Text(
                         'جُود',
@@ -99,8 +97,8 @@ class _JoodSplashOverlayState extends State<JoodSplashOverlay> {
                         ),
                       ),
                     ),
-                    SizedBox(height: 6),
-                    Text(
+                    const SizedBox(height: 6),
+                    const Text(
                       'منصة إتقان القرآن وأحكام التجويد',
                       textAlign: TextAlign.center,
                       style: TextStyle(
