@@ -1039,7 +1039,7 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
                 Expanded(
                   child: LayoutBuilder(
                     builder: (context, constraints) {
-                      final innerHPad = (constraints.maxWidth * 0.022).clamp(8.0, 12.0);
+                      final innerHPad = (constraints.maxWidth * 0.022).clamp(8.0, 10.0);
                       return Padding(
                         padding: EdgeInsets.fromLTRB(innerHPad, 2, innerHPad, 2),
                         child: useScrollFallback
@@ -1166,12 +1166,12 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
         : [for (int ln = 1; ln <= 15; ln++) flexForLine(ln)].fold(0, (a, b) => a + b);
 
     final slotHeight = (maxHeight * 10 / (totalFlex > 0 ? totalFlex : 150)).clamp(20.0, 84.0);
-    // Bold, large Madinah sizing across all 604 pages: maximize readability edge-to-edge
-    // while keeping 1.62 vertical line-height clearance so Tashkeel never collides.
+    // Bold, large KFGQPC Uthmanic Script HAFS sizing across all 604 pages:
+    // maximize readability edge-to-edge while keeping 1.64 line-height clearance for Tashkeel.
     final isTablet = maxWidth >= 500;
     final sizeFactor = (widget.fontSize / 20.5).clamp(0.92, 1.15);
-    final widthIdealSize = (maxWidth / 14.0).clamp(22.5, isTablet ? 34.0 : 27.2);
-    final maxFontBySlotHeight = ((slotHeight - 1.0) / 1.62).clamp(15.0, 34.0);
+    final widthIdealSize = (maxWidth / 13.8).clamp(22.0, isTablet ? 34.0 : 27.5);
+    final maxFontBySlotHeight = ((slotHeight - 1.0) / 1.64).clamp(15.0, 34.0);
     final rawBaseFontSize = math
         .min(widthIdealSize * sizeFactor, maxFontBySlotHeight)
         .clamp(15.0, isTablet ? 34.0 : 27.5);
@@ -1191,13 +1191,13 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
       return w;
     }
 
-    const quranFontFallback = ['UthmanicHafs', 'AmiriQuran', 'Amiri'];
+    const quranFontFallback = ['AmiriQuran', 'Amiri'];
     final wordMeasureStyle = TextStyle(
-      fontFamily: 'MadinahMushaf',
+      fontFamily: 'UthmanicHafs',
       fontFamilyFallback: quranFontFallback,
       fontSize: rawBaseFontSize,
-      fontWeight: FontWeight.w600,
-      height: 1.62,
+      fontWeight: FontWeight.bold,
+      height: 1.64,
     );
     final medallionMeasureSize = (rawBaseFontSize * 0.96).clamp(18.0, 29.0) + 3.0;
     double widestLine = 0;
@@ -1220,17 +1220,16 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
     final pageScale = widestLine > maxWidth ? (maxWidth * 0.99 / widestLine) : 1.0;
     final baseFontSize = rawBaseFontSize * pageScale;
     final defaultColor = widget.palette.textColor;
-    final inkStrokeWidth = (baseFontSize * 0.020).clamp(0.40, 0.58);
 
     Widget buildSlot(int ln) {
       if (combinedSurahBasmalahAt.containsKey(ln)) {
         final combinedSlotHeight = (maxHeight * flexForLine(ln) / totalFlex).clamp(36.0, 108.0);
         final bannerHeight = combinedSlotHeight * 0.52;
         final basmalahStyle = TextStyle(
-          fontFamily: 'MadinahMushaf',
+          fontFamily: 'UthmanicHafs',
           fontFamilyFallback: quranFontFallback,
           fontSize: (baseFontSize * 0.96).clamp(15.0, 25.0),
-          fontWeight: FontWeight.w600,
+          fontWeight: FontWeight.bold,
           color: defaultColor,
           height: 1.45,
         );
@@ -1250,15 +1249,12 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
               child: Center(
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
-                  child: CrispMadinahText(
-                    span: TextSpan(
-                      text: 'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ',
-                      style: basmalahStyle,
-                    ),
-                    defaultColor: defaultColor,
-                    strokeWidth: inkStrokeWidth,
+                  child: Text(
+                    'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ',
+                    textDirection: TextDirection.rtl,
                     maxLines: 1,
                     softWrap: false,
+                    style: basmalahStyle,
                   ),
                 ),
               ),
@@ -1276,25 +1272,22 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
 
       if (basmalahAt.contains(ln)) {
         final basmalahStyle = TextStyle(
-          fontFamily: 'MadinahMushaf',
+          fontFamily: 'UthmanicHafs',
           fontFamilyFallback: quranFontFallback,
           fontSize: (baseFontSize * 1.0).clamp(15.0, 26.0),
-          fontWeight: FontWeight.w600,
+          fontWeight: FontWeight.bold,
           color: defaultColor,
           height: 1.45,
         );
         return Center(
           child: FittedBox(
             fit: BoxFit.scaleDown,
-            child: CrispMadinahText(
-              span: TextSpan(
-                text: 'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ',
-                style: basmalahStyle,
-              ),
-              defaultColor: defaultColor,
-              strokeWidth: inkStrokeWidth,
+            child: Text(
+              'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ',
+              textDirection: TextDirection.rtl,
               maxLines: 1,
               softWrap: false,
+              style: basmalahStyle,
             ),
           ),
         );
@@ -1347,11 +1340,12 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
           child = Text(
             '••••',
             style: TextStyle(
-              fontFamily: 'MadinahMushaf',
+              fontFamily: 'UthmanicHafs',
               fontFamilyFallback: quranFontFallback,
               fontSize: baseFontSize,
+              fontWeight: FontWeight.bold,
               color: AppColors.gold.withValues(alpha: 0.45),
-              height: 1.68,
+              height: 1.64,
             ),
           );
         } else if (widget.maskingMode == MaskingMode.firstWord &&
@@ -1360,21 +1354,22 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
           child = Text(
             '••••',
             style: TextStyle(
-              fontFamily: 'MadinahMushaf',
+              fontFamily: 'UthmanicHafs',
               fontFamilyFallback: quranFontFallback,
               fontSize: baseFontSize,
+              fontWeight: FontWeight.bold,
               color: AppColors.gold.withValues(alpha: 0.45),
-              height: 1.68,
+              height: 1.64,
             ),
           );
         } else {
           final baseStyle = TextStyle(
-            fontFamily: 'MadinahMushaf',
+            fontFamily: 'UthmanicHafs',
             fontFamilyFallback: quranFontFallback,
             fontSize: baseFontSize,
-            fontWeight: FontWeight.w600,
+            fontWeight: FontWeight.bold,
             color: defaultColor,
-            height: 1.62,
+            height: 1.64,
           );
 
           final ayahSegs = tajweedSegmentsByKey[token.ayahKey];
@@ -1386,8 +1381,8 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
                 )
               : [TajweedSegment(text: token.text)];
 
-          final crispWord = CrispMadinahText(
-            span: TextSpan(
+          final wordRichText = Text.rich(
+            TextSpan(
               children: wordSegs
                   .map(
                     (seg) => TextSpan(
@@ -1399,8 +1394,7 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
                   )
                   .toList(),
             ),
-            defaultColor: defaultColor,
-            strokeWidth: inkStrokeWidth,
+            textDirection: TextDirection.rtl,
             textHeightBehavior: const TextHeightBehavior(
               applyHeightToFirstAscent: false,
               applyHeightToLastDescent: false,
@@ -1410,13 +1404,13 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
           );
 
           child = highlightBg == null
-              ? crispWord
+              ? wordRichText
               : DecoratedBox(
                   decoration: BoxDecoration(
                     color: highlightBg,
                     borderRadius: BorderRadius.circular(4),
                   ),
-                  child: crispWord,
+                  child: wordRichText,
                 );
         }
 
@@ -1639,28 +1633,24 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
         widgets.add(_buildSurahBanner(firstAyah.surahName, isDark));
 
         // Basmalah rendered once cleanly above Ayah 1 (for Surahs other than Fatihah & Tawbah)
-        final fallbackStrokeWidth = (fontSize * 0.020).clamp(0.40, 0.58);
         if (firstAyah.surahNumber != 9 && firstAyah.surahNumber != 1) {
           widgets.add(
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 4),
               child: Center(
-                child: CrispMadinahText(
-                  span: TextSpan(
-                    text: 'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ',
-                    style: TextStyle(
-                      fontFamily: 'MadinahMushaf',
-                      fontFamilyFallback: const ['UthmanicHafs', 'AmiriQuran', 'Amiri'],
-                      fontSize: (fontSize * 0.96).clamp(18.0, 28.0),
-                      fontWeight: FontWeight.w600,
-                      color: widget.palette.textColor,
-                      height: 1.55,
-                    ),
-                  ),
-                  defaultColor: widget.palette.textColor,
-                  strokeWidth: fallbackStrokeWidth,
+                child: Text(
+                  'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ',
+                  textDirection: TextDirection.rtl,
                   maxLines: 1,
                   softWrap: false,
+                  style: TextStyle(
+                    fontFamily: 'UthmanicHafs',
+                    fontFamilyFallback: const ['AmiriQuran', 'Amiri'],
+                    fontSize: (fontSize * 0.96).clamp(18.0, 28.0),
+                    fontWeight: FontWeight.bold,
+                    color: widget.palette.textColor,
+                    height: 1.55,
+                  ),
                 ),
               ),
             ),
@@ -1693,10 +1683,10 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
             : null;
 
         final baseTextStyle = TextStyle(
-          fontFamily: 'MadinahMushaf',
-          fontFamilyFallback: const ['UthmanicHafs', 'AmiriQuran', 'Amiri'],
+          fontFamily: 'UthmanicHafs',
+          fontFamilyFallback: const ['AmiriQuran', 'Amiri'],
           fontSize: fontSize,
-          fontWeight: FontWeight.w600,
+          fontWeight: FontWeight.bold,
           height: 1.68,
           background: highlightPaint,
           color: widget.palette.textColor,
@@ -1773,13 +1763,12 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
       widgets.add(
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 4),
-          child: CrispMadinahText(
-            span: TextSpan(children: groupSpans),
-            defaultColor: widget.palette.textColor,
-            strokeWidth: (fontSize * 0.020).clamp(0.40, 0.58),
+          child: Text.rich(
+            TextSpan(children: groupSpans),
             textAlign: (page.pageNumber <= 2 || group.length <= 3)
                 ? TextAlign.center
                 : TextAlign.justify,
+            textDirection: TextDirection.rtl,
           ),
         ),
       );

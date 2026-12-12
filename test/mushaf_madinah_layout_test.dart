@@ -58,8 +58,9 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUpAll(() async {
-    final loader = FontLoader('MadinahMushaf')
-      ..addFont(rootBundle.load('assets/fonts/MadinahMushaf.otf'));
+    final loader = FontLoader('UthmanicHafs')
+      ..addFont(rootBundle.load('assets/fonts/UthmanicHafs.ttf'))
+      ..addFont(rootBundle.load('assets/fonts/UthmanicHafs-Bold.ttf'));
     await loader.load();
   });
 
@@ -196,15 +197,13 @@ void main() {
     expect(find.byType(SingleChildScrollView), findsNothing);
     expect(find.byType(MadinahAyahMedallion), findsWidgets);
 
-    // Verify Quran words render via CrispMadinahText with crisp black bold ink & >= 1.68 height
-    expect(find.byType(CrispMadinahText), findsWidgets);
-    final crispWidgets =
-        tester.widgetList<CrispMadinahText>(find.byType(CrispMadinahText)).toList();
-    final quranCrisp = crispWidgets.firstWhere(
-      (cw) => cw.span.toPlainText().contains('كَفَرُوا'),
+    // Verify Quran words render with official bold UthmanicHafs, pure black ink & >= 1.62 height
+    final richTexts = tester.widgetList<RichText>(find.byType(RichText)).toList();
+    final quranRichText = richTexts.firstWhere(
+      (rt) => rt.text.toPlainText().contains('كَفَرُوا'),
     );
     TextStyle? leafStyle;
-    quranCrisp.span.visitChildren((child) {
+    (quranRichText.text as TextSpan).visitChildren((child) {
       if (child is TextSpan &&
           (child.text?.contains('كَفَرُوا') ?? false) &&
           child.style != null) {
@@ -213,10 +212,10 @@ void main() {
       }
       return true;
     });
-    expect(leafStyle?.fontFamily, 'MadinahMushaf');
-    expect(leafStyle?.fontWeight, FontWeight.w600);
+    expect(leafStyle?.fontFamily, 'UthmanicHafs');
+    expect(leafStyle?.fontWeight, FontWeight.bold);
     expect(leafStyle?.color, Colors.black);
-    expect(leafStyle?.height, inInclusiveRange(1.58, 1.72));
+    expect(leafStyle?.height, inInclusiveRange(1.62, 1.72));
     expect(leafStyle?.fontSize, inInclusiveRange(20.0, 28.0));
 
     // Open Tajweed / Classic Black mode sheet via top bar palette button

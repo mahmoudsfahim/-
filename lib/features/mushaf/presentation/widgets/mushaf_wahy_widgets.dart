@@ -328,9 +328,10 @@ Future<void> showMushafPaperThemeSheet(BuildContext context) {
                                   Text(
                                     'أبجد',
                                     style: TextStyle(
-                                      fontFamily: 'MadinahMushaf',
-                                      fontFamilyFallback: const ['UthmanicHafs', 'AmiriQuran'],
+                                      fontFamily: 'UthmanicHafs',
+                                      fontFamilyFallback: const ['AmiriQuran', 'Amiri'],
                                       fontSize: 18,
+                                      fontWeight: FontWeight.bold,
                                       color: p.textColor,
                                       height: 1.3,
                                     ),
