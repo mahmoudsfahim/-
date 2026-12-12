@@ -6,6 +6,7 @@ import 'package:jood_flutter/core/services/audio_player_service.dart';
 import 'package:jood_flutter/core/widgets/main_scaffold.dart';
 import 'package:jood_flutter/features/mushaf/domain/models/ayah.dart';
 import 'package:jood_flutter/features/mushaf/presentation/mushaf_screen.dart';
+import 'package:jood_flutter/features/mushaf/presentation/widgets/ayah_action_sheet.dart';
 import 'package:jood_flutter/features/mushaf/presentation/widgets/mushaf_audio_bar.dart';
 import 'package:jood_flutter/features/mushaf/presentation/widgets/mushaf_wahy_widgets.dart';
 
@@ -323,6 +324,9 @@ void main() {
           ),
         );
 
+        // Quick bar should also expose Recitation ("تسميع")
+        expect(find.text('تسميع'), findsOneWidget);
+
         // Open Copy options -> verify both copy buttons appear
         await tester.tap(find.text('نسخ'));
         await tester.pumpAndSettle();
@@ -341,6 +345,97 @@ void main() {
         await tester.pumpAndSettle();
         expect(fakeAudio.lastModeCalled, 'single:1:1');
       }
+    },
+  );
+
+  testWidgets(
+    'AyahActionSheet removes duplicate direct copy buttons & DraggableMushafAudioOverlay moves cleanly within bounds',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final fakeAudio = _FakeAudioNotifier();
+      fakeAudio.setMockAyah(sampleAyah, playing: true);
+      final palette = MushafPaperPalette.of(MushafPaperTheme.warmPaper);
+
+      // 1. Expanded AyahActionSheet does not duplicate "نسخ بالتشكيل" / "نسخ بدون تشكيل"
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            quranAudioProvider.overrideWith((ref) => fakeAudio),
+          ],
+          child: const MaterialApp(
+            home: Scaffold(
+              body: AyahActionSheet(
+                ayah: sampleAyah,
+                pageAyahs: [sampleAyah],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('نسخ بالتشكيل'), findsNothing);
+      expect(find.text('نسخ بدون تشكيل'), findsNothing);
+      await tester.scrollUntilVisible(
+        find.text('نسخ ومشاركة الآية'),
+        200,
+        scrollable: find.descendant(
+          of: find.byType(ListView),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('نسخ بالتشكيل'), findsNothing);
+      expect(find.text('نسخ بدون تشكيل'), findsNothing);
+      expect(find.text('نسخ ومشاركة الآية'), findsOneWidget);
+
+      // 2. DraggableMushafAudioOverlay repositions smoothly vertically & clamps within bounds
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            quranAudioProvider.overrideWith((ref) => fakeAudio),
+          ],
+          child: MaterialApp(
+            home: Scaffold(
+              body: Stack(
+                children: [
+                  Positioned.fill(
+                    child: DraggableMushafAudioOverlay(
+                      offsetProvider: mushafAudioOffsetProvider,
+                      bottomClearance: 72.3,
+                      child: MushafAudioBar(
+                        palette: palette,
+                        showDragHandle: true,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final beforeRect = tester.getRect(find.byType(MushafAudioBar));
+      await tester.drag(find.byType(MushafAudioBar), const Offset(0, -250));
+      await tester.pumpAndSettle();
+
+      final afterUpRect = tester.getRect(find.byType(MushafAudioBar));
+      expect(afterUpRect.top, lessThan(beforeRect.top - 180));
+
+      final element = tester.element(find.byType(MushafAudioBar));
+      final container = ProviderScope.containerOf(element);
+      expect(container.read(mushafAudioOffsetProvider), isNotNull);
+
+      // Drag far upward -> stays clamped below top safe margin
+      await tester.drag(find.byType(MushafAudioBar), const Offset(0, -900));
+      await tester.pumpAndSettle();
+      final topClampedRect = tester.getRect(find.byType(MushafAudioBar));
+      expect(topClampedRect.top, greaterThanOrEqualTo(14.0));
     },
   );
 }

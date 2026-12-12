@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/data/quran_data_provider.dart';
@@ -140,7 +141,7 @@ class _MushafScreenState extends ConsumerState<MushafScreen> {
   }
 
   void _toggleBars() {
-    if (ref.read(mushafSelectedAyahProvider) != null) {
+    if (ref.read(mushafSelectedAyahProvider) != null || _highlightedAyahKey != null) {
       ref.read(mushafSelectedAyahProvider.notifier).state = null;
       setState(() => _highlightedAyahKey = null);
       return;
@@ -315,7 +316,7 @@ class _MushafScreenState extends ConsumerState<MushafScreen> {
                         maskingMode: _maskingMode,
                         revealedAyahs: _revealedAyahs,
                         highlightedAyahKey: _highlightedAyahKey,
-                        onShowMenus: null,
+                        onShowMenus: _toggleBars,
                         onSurahTap: (activeSurahNum) {
                           _cancelAutoHide();
                           showSurahPickerSheet(
@@ -347,7 +348,7 @@ class _MushafScreenState extends ConsumerState<MushafScreen> {
                         },
                         onAyahTap: (ayah, ayahs) {
                           _cancelAutoHide();
-                          HapticFeedback.selectionClick();
+                          HapticFeedback.mediumImpact();
                           setState(() {
                             _highlightedAyahKey = '${ayah.surahNumber}:${ayah.numberInSurah}';
                           });
@@ -951,7 +952,7 @@ class _MushafPageBundle {
 
 class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
   late Future<_MushafPageBundle> _pageFuture;
-  final List<TapGestureRecognizer> _recognizers = [];
+  final List<GestureRecognizer> _recognizers = [];
   String? _qcfPageFamily;
   String? _qcfBasmalahFamily;
   QcfInkVariant? _requestedVariant;
@@ -1425,6 +1426,7 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
           (nextEmptyOrBanner && lineCount <= 6);
 
       final List<Widget> tokenWidgets = [];
+      final List<_AyahBandSlot?> slotBands = [];
       for (int i = 0; i < lineCount; i++) {
         final String ayahKey = useQcf ? qTokens![i].ayahKey : fallbackTokens![i].ayahKey;
         final int wordIndex = useQcf ? qTokens![i].wordIndex : fallbackTokens![i].wordIndex;
@@ -1434,18 +1436,28 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
         final isHighlighted = widget.highlightedAyahKey == ayahKey;
         final isRevealed = ayah != null && widget.revealedAyahs.contains(ayah.number);
 
-        void handleTap() {
+        void handleSingleTap() {
+          if (widget.maskingMode != MaskingMode.normal && !isRevealed && ayah != null) {
+            widget.onRevealAyah(ayah.number);
+            return;
+          }
+          widget.onShowMenus?.call();
+        }
+
+        void handleLongPress() {
           if (ayah == null) return;
           if (widget.maskingMode != MaskingMode.normal && !isRevealed) {
             widget.onRevealAyah(ayah.number);
-          } else {
-            widget.onAyahTap(ayah, pageData.ayahs);
+            return;
           }
+          widget.onAyahTap(ayah, pageData.ayahs);
         }
 
         final highlightBg = isPlaying
             ? widget.palette.playingHighlight
             : (isHighlighted ? widget.palette.selectionHighlight : null);
+        final _AyahBandSlot? currentBand =
+            highlightBg != null ? (ayahKey: ayahKey, color: highlightBg) : null;
 
         Widget child;
         if (useQcf) {
@@ -1478,7 +1490,7 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
               ),
             );
           } else {
-            final qcfWord = Text(
+            child = Text(
               qToken.codeV2,
               textDirection: TextDirection.rtl,
               textHeightBehavior: const TextHeightBehavior(
@@ -1494,15 +1506,6 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
                 height: qcfLineHeight,
               ),
             );
-            child = highlightBg == null
-                ? qcfWord
-                : DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: highlightBg,
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    child: qcfWord,
-                  );
           }
         } else {
           final token = fallbackTokens![i];
@@ -1559,7 +1562,7 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
                   )
                 : [TajweedSegment(text: token.text)];
 
-            final wordRichText = Text.rich(
+            child = Text.rich(
               TextSpan(
                 children: wordSegs
                     .map(
@@ -1580,24 +1583,14 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
               maxLines: 1,
               softWrap: false,
             );
-
-            child = highlightBg == null
-                ? wordRichText
-                : DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: highlightBg,
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    child: wordRichText,
-                  );
           }
         }
 
         tokenWidgets.add(
           GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTap: handleTap,
-            onLongPress: handleTap,
+            onTap: handleSingleTap,
+            onLongPress: handleLongPress,
             child: useQcf
                 ? child
                 : Padding(
@@ -1606,9 +1599,13 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
                   ),
           ),
         );
+        slotBands.add(currentBand);
 
         if (shouldCenter && i < lineCount - 1) {
+          final nextAyahKey = useQcf ? qTokens![i + 1].ayahKey : fallbackTokens![i + 1].ayahKey;
+          final nextSameBand = currentBand != null && nextAyahKey == currentBand.ayahKey;
           tokenWidgets.add(SizedBox(width: baseFontSize * 0.28));
+          slotBands.add(nextSameBand ? currentBand : null);
         }
       }
 
@@ -1618,12 +1615,15 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
           child: FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.center,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.center,
-              textDirection: TextDirection.rtl,
-              children: tokenWidgets,
+            child: _LineAyahHighlightBand(
+              slotBands: slotBands,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.center,
+                textDirection: TextDirection.rtl,
+                children: tokenWidgets,
+              ),
             ),
           ),
         );
@@ -1636,12 +1636,15 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
           alignment: Alignment.center,
           child: ConstrainedBox(
             constraints: BoxConstraints(minWidth: maxWidth),
-            child: Row(
-              mainAxisSize: MainAxisSize.max,
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              crossAxisAlignment: CrossAxisAlignment.center,
-              textDirection: TextDirection.rtl,
-              children: tokenWidgets,
+            child: _LineAyahHighlightBand(
+              slotBands: slotBands,
+              child: Row(
+                mainAxisSize: MainAxisSize.max,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: CrossAxisAlignment.center,
+                textDirection: TextDirection.rtl,
+                children: tokenWidgets,
+              ),
             ),
           ),
         ),
@@ -1870,14 +1873,10 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
         final isHighlighted = widget.highlightedAyahKey == ayahKey;
         final isRevealed = widget.revealedAyahs.contains(ayah.number);
 
-        final recognizer = TapGestureRecognizer()
-          ..onTap = () {
-            if (widget.maskingMode != MaskingMode.normal && !isRevealed) {
-              widget.onRevealAyah(ayah.number);
-            } else {
-              widget.onAyahTap(ayah, ayahs);
-            }
-          };
+        final GestureRecognizer recognizer = (widget.maskingMode != MaskingMode.normal && !isRevealed)
+            ? (TapGestureRecognizer()..onTap = () => widget.onRevealAyah(ayah.number))
+            : (LongPressGestureRecognizer()
+              ..onLongPress = () => widget.onAyahTap(ayah, ayahs));
         _recognizers.add(recognizer);
 
         final Paint? highlightPaint = (isPlaying || isHighlighted)
@@ -1946,7 +1945,8 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
           WidgetSpan(
             alignment: PlaceholderAlignment.middle,
             child: GestureDetector(
-              onTap: () => widget.onAyahTap(ayah, ayahs),
+              onTap: widget.onShowMenus,
+              onLongPress: () => widget.onAyahTap(ayah, ayahs),
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 3),
                 child: MadinahAyahMedallion(
@@ -2114,5 +2114,115 @@ class _MushafInkModeOption extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+typedef _AyahBandSlot = ({String ayahKey, Color color});
+
+/// Paints continuous seamless background highlight strips behind contiguous
+/// highlighted/playing words of the same Ayah on a single line `Row`, with
+/// rounded corners only at the outer start and end of each segment.
+class _LineAyahHighlightBand extends SingleChildRenderObjectWidget {
+  final List<_AyahBandSlot?> slotBands;
+
+  const _LineAyahHighlightBand({
+    required this.slotBands,
+    required super.child,
+  });
+
+  @override
+  _RenderLineAyahHighlightBand createRenderObject(BuildContext context) {
+    return _RenderLineAyahHighlightBand(slotBands: slotBands);
+  }
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderLineAyahHighlightBand renderObject,
+  ) {
+    renderObject.slotBands = slotBands;
+  }
+}
+
+class _RenderLineAyahHighlightBand extends RenderProxyBox {
+  List<_AyahBandSlot?> _slotBands;
+
+  _RenderLineAyahHighlightBand({required List<_AyahBandSlot?> slotBands})
+      : _slotBands = slotBands;
+
+  set slotBands(List<_AyahBandSlot?> value) {
+    if (_listEquals(_slotBands, value)) return;
+    _slotBands = value;
+    markNeedsPaint();
+  }
+
+  static bool _listEquals(List<_AyahBandSlot?> a, List<_AyahBandSlot?> b) {
+    if (identical(a, b)) return true;
+    if (a.length != b.length) return false;
+    for (int i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final RenderBox? row = child;
+    if (row is RenderFlex && _slotBands.any((b) => b != null)) {
+      final List<Rect> childRects = [];
+      RenderBox? flexChild = row.firstChild;
+      while (flexChild != null) {
+        final pd = flexChild.parentData;
+        final childOffset = pd is FlexParentData ? pd.offset : Offset.zero;
+        childRects.add(
+          Rect.fromLTWH(
+            offset.dx + childOffset.dx,
+            offset.dy + childOffset.dy,
+            flexChild.size.width,
+            flexChild.size.height,
+          ),
+        );
+        flexChild = row.childAfter(flexChild);
+      }
+
+      final int len = math.min(_slotBands.length, childRects.length);
+      final Paint paint = Paint()..style = PaintingStyle.fill;
+      int i = 0;
+      while (i < len) {
+        final band = _slotBands[i];
+        if (band == null) {
+          i++;
+          continue;
+        }
+        int j = i;
+        while (j + 1 < len && _slotBands[j + 1] == band) {
+          j++;
+        }
+        final Rect rFirst = childRects[i];
+        final Rect rLast = childRects[j];
+        final double left = math.max(
+          offset.dx - 2.0,
+          math.min(rFirst.left, rLast.left) - 2.5,
+        );
+        final double right = math.min(
+          offset.dx + size.width + 2.0,
+          math.max(rFirst.right, rLast.right) + 2.5,
+        );
+        final double top = offset.dy + 1.0;
+        final double bottom = offset.dy + size.height - 1.0;
+        if (right > left && bottom > top) {
+          paint.color = band.color;
+          context.canvas.drawRRect(
+            RRect.fromRectAndRadius(
+              Rect.fromLTRB(left, top, right, bottom),
+              const Radius.circular(6.0),
+            ),
+            paint,
+          );
+        }
+        i = j + 1;
+      }
+    }
+    super.paint(context, offset);
   }
 }

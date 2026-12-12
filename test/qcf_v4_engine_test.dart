@@ -279,6 +279,30 @@ void main() {
 
     // No vertical scroll inside the 15-line Madinah viewport
     expect(find.byType(SingleChildScrollView), findsNothing);
+
+    // Verify clean separation of Single Tap (immersive toggle, NO ayah selection) vs Long Press (selects ayah)
+    final element = tester.element(find.byType(MushafScreen));
+    final container = ProviderScope.containerOf(element);
+    expect(container.read(mushafSelectedAyahProvider), isNull);
+    final initialFullscreen = container.read(mushafFullscreenProvider);
+
+    await tester.tap(find.text('\uFC41'));
+    await tester.pumpAndSettle();
+    expect(container.read(mushafSelectedAyahProvider), isNull,
+        reason: 'Single tap must only toggle bars without selecting an ayah');
+    expect(container.read(mushafFullscreenProvider), !initialFullscreen);
+
+    // Long press on ayah selects it cleanly
+    await tester.longPress(find.text('\uFC41'));
+    await tester.pumpAndSettle();
+    expect(container.read(mushafSelectedAyahProvider)?.ayah.surahNumber, 58);
+    expect(container.read(mushafSelectedAyahProvider)?.ayah.numberInSurah, 1);
+
+    // Tapping page again clears the ayah selection
+    await tester.tap(find.text('\uFC44'));
+    await tester.pumpAndSettle();
+    expect(container.read(mushafSelectedAyahProvider), isNull);
+
     expect(tester.takeException(), isNull);
   });
 }

@@ -203,13 +203,7 @@ class MainScaffold extends ConsumerWidget {
                                     ),
                                   ),
                                   const SizedBox(height: 8),
-                                ] else if (hasActiveAudio) ...[
-                                  MushafAudioBar(
-                                    palette: mushafPalette,
-                                    margin: const EdgeInsets.symmetric(horizontal: 12),
-                                  ),
-                                  const SizedBox(height: 8),
-                                ] else ...[
+                                ] else if (!hasActiveAudio) ...[
                                   MushafRecitePagePill(palette: mushafPalette),
                                   const SizedBox(height: 8),
                                 ],
@@ -229,65 +223,70 @@ class MainScaffold extends ConsumerWidget {
                     ),
                   ),
 
-                  // Case B: Fullscreen / Immersive Mode
-                  // Hidden completely when no audio/selection; shows compact Mini Pill when audio plays
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
-                    child: IgnorePointer(
-                      ignoring: !isFullscreen ||
-                          (!hasActiveAudio && selectedAyahState == null),
-                      child: AnimatedSlide(
-                        offset: (isFullscreen &&
-                                (hasActiveAudio || selectedAyahState != null))
-                            ? Offset.zero
-                            : const Offset(0, 1.25),
-                        duration: const Duration(milliseconds: 240),
-                        curve: Curves.easeOutCubic,
-                        child: AnimatedOpacity(
-                          opacity: (isFullscreen &&
-                                  (hasActiveAudio || selectedAyahState != null))
-                              ? 1.0
-                              : 0.0,
-                          duration: const Duration(milliseconds: 220),
-                          curve: Curves.easeOutCubic,
-                          child: SafeArea(
-                            top: false,
-                            minimum: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-                            child: selectedAyahState != null
-                                ? WahyAyahQuickBar(
-                                    ayah: selectedAyahState.ayah,
-                                    pageAyahs: selectedAyahState.pageAyahs,
-                                    palette: mushafPalette,
-                                    onClose: () => ref
-                                        .read(mushafSelectedAyahProvider.notifier)
-                                        .state = null,
-                                    onOpenFullDetails: () => _openFullAyahDetails(
-                                      context,
-                                      ref,
-                                      selectedAyahState,
-                                    ),
-                                  )
-                                : Align(
-                                    alignment: AlignmentDirectional.bottomEnd,
-                                    child: MushafMiniFloatingPill(
-                                      palette: mushafPalette,
-                                      onExpand: () {
-                                        ref
-                                            .read(mushafFullscreenProvider.notifier)
-                                            .state = false;
-                                        ref
-                                            .read(mushafAudioExpandedProvider.notifier)
-                                            .state = true;
-                                      },
-                                    ),
-                                  ),
-                          ),
+                  // Draggable Floating Audio Player (Normal Mode)
+                  if (!isFullscreen && hasActiveAudio && selectedAyahState == null)
+                    Positioned.fill(
+                      child: DraggableMushafAudioOverlay(
+                        offsetProvider: mushafAudioOffsetProvider,
+                        bottomClearance: 72.3,
+                        alignEnd: false,
+                        allowHorizontalDrag: false,
+                        estimatedWidth: 600,
+                        estimatedHeight: 68,
+                        child: MushafAudioBar(
+                          palette: mushafPalette,
+                          margin: const EdgeInsets.symmetric(horizontal: 12),
+                          showDragHandle: true,
                         ),
                       ),
                     ),
-                  ),
+
+                  // Case B: Fullscreen / Immersive Quick Bar or Draggable Mini Audio Pill
+                  if (isFullscreen && selectedAyahState != null)
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      child: SafeArea(
+                        top: false,
+                        minimum: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                        child: WahyAyahQuickBar(
+                          ayah: selectedAyahState.ayah,
+                          pageAyahs: selectedAyahState.pageAyahs,
+                          palette: mushafPalette,
+                          onClose: () => ref
+                              .read(mushafSelectedAyahProvider.notifier)
+                              .state = null,
+                          onOpenFullDetails: () => _openFullAyahDetails(
+                            context,
+                            ref,
+                            selectedAyahState,
+                          ),
+                        ),
+                      ),
+                    )
+                  else if (isFullscreen && hasActiveAudio)
+                    Positioned.fill(
+                      child: DraggableMushafAudioOverlay(
+                        offsetProvider: mushafMiniPillOffsetProvider,
+                        bottomClearance: 8.0,
+                        alignEnd: true,
+                        allowHorizontalDrag: true,
+                        estimatedWidth: 230,
+                        estimatedHeight: 42,
+                        child: MushafMiniFloatingPill(
+                          palette: mushafPalette,
+                          onExpand: () {
+                            ref
+                                .read(mushafFullscreenProvider.notifier)
+                                .state = false;
+                            ref
+                                .read(mushafAudioExpandedProvider.notifier)
+                                .state = true;
+                          },
+                        ),
+                      ),
+                    ),
                 ],
               )
             : navigationShell,

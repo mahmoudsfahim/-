@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../../core/services/audio_player_service.dart';
@@ -925,6 +926,12 @@ class MushafMiniFloatingPill extends ConsumerWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
+            Icon(
+              Icons.drag_indicator_rounded,
+              size: 14,
+              color: palette.subtleText.withValues(alpha: 0.7),
+            ),
+            const SizedBox(width: 2),
             audioState.isLoading
                 ? SizedBox(
                     width: 26,
@@ -1360,6 +1367,19 @@ class _WahyAyahQuickBarState extends ConsumerState<WahyAyahQuickBar> {
                 mainAxisAlignment: MainAxisAlignment.spaceAround,
                 children: [
                   _QuickActionItem(
+                    icon: Icons.mic_rounded,
+                    label: 'تسميع',
+                    color: iconColor,
+                    onTap: () {
+                      HapticFeedback.lightImpact();
+                      final router = GoRouter.maybeOf(context);
+                      widget.onClose();
+                      router?.go(
+                        '/practice?surah=${widget.ayah.surahNumber}&ayah=${widget.ayah.numberInSurah}',
+                      );
+                    },
+                  ),
+                  _QuickActionItem(
                     icon: _showPlayModes
                         ? Icons.play_circle_filled_rounded
                         : Icons.play_arrow_rounded,
@@ -1532,7 +1552,7 @@ class _QuickActionItem extends StatelessWidget {
       borderRadius: BorderRadius.circular(12),
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [

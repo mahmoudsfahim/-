@@ -335,66 +335,6 @@ class _AyahActionSheetState extends ConsumerState<AyahActionSheet> {
               ),
               const SizedBox(height: 12),
 
-              // Direct Copy Buttons Row (بالتشكيل / بدون تشكيل)
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-                        side: BorderSide(color: AppColors.gold.withValues(alpha: 0.55)),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                      onPressed: () => copyAyahWithFeedback(
-                        context,
-                        widget.ayah,
-                        withDiacritics: true,
-                      ),
-                      icon: const Icon(Icons.copy_rounded, size: 17, color: AppColors.gold),
-                      label: Text(
-                        'نسخ بالتشكيل',
-                        style: TextStyle(
-                          fontFamily: 'Cairo',
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          color: palette.textColor,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-                        side: BorderSide(color: palette.surfaceBorder),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                      onPressed: () => copyAyahWithFeedback(
-                        context,
-                        widget.ayah,
-                        withDiacritics: false,
-                      ),
-                      icon: Icon(Icons.notes_rounded, size: 17, color: palette.ornamentColor),
-                      label: Text(
-                        'نسخ بدون تشكيل',
-                        style: TextStyle(
-                          fontFamily: 'Cairo',
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          color: palette.textColor,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-
               // Secondary Actions
               ListTile(
                 contentPadding: EdgeInsets.zero,

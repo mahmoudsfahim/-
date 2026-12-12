@@ -1,4 +1,6 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/data/quran_data_provider.dart';
 import '../../../../core/services/audio_player_service.dart';
@@ -11,14 +13,21 @@ import 'surah_download_dialog.dart';
 /// State provider for controlling whether the Mushaf Audio Bar is expanded or compact.
 final mushafAudioExpandedProvider = StateProvider<bool>((ref) => false);
 
+/// Session-persisted drag positions (null = default docked position) so the user
+/// can freely drag the audio player anywhere without covering ayahs.
+final mushafAudioOffsetProvider = StateProvider<Offset?>((ref) => null);
+final mushafMiniPillOffsetProvider = StateProvider<Offset?>((ref) => null);
+
 class MushafAudioBar extends ConsumerWidget {
   final MushafPaperPalette? palette;
   final EdgeInsetsGeometry margin;
+  final bool showDragHandle;
 
   const MushafAudioBar({
     super.key,
     this.palette,
     this.margin = const EdgeInsets.symmetric(horizontal: 12),
+    this.showDragHandle = false,
   });
 
   @override
@@ -61,25 +70,43 @@ class MushafAudioBar extends ConsumerWidget {
               ),
             ],
           ),
-      child: isExpanded
-          ? _buildExpandedControls(
-              context,
-              ref,
-              audioState,
-              audioNotifier,
-              currentAyah,
-              reciterName,
-              isDark,
-            )
-          : _buildMiniPlayer(
-              context,
-              ref,
-              audioState,
-              audioNotifier,
-              currentAyah,
-              reciterName,
-              isDark,
-            ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (showDragHandle)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Container(
+                    width: 34,
+                    height: 3.5,
+                    decoration: BoxDecoration(
+                      color: (palette?.ornamentColor ?? AppColors.gold)
+                          .withValues(alpha: isDark ? 0.55 : 0.45),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+              isExpanded
+                  ? _buildExpandedControls(
+                      context,
+                      ref,
+                      audioState,
+                      audioNotifier,
+                      currentAyah,
+                      reciterName,
+                      isDark,
+                    )
+                  : _buildMiniPlayer(
+                      context,
+                      ref,
+                      audioState,
+                      audioNotifier,
+                      currentAyah,
+                      reciterName,
+                      isDark,
+                    ),
+            ],
+          ),
         ),
       ),
     );
@@ -618,6 +645,131 @@ class MushafAudioBar extends ConsumerWidget {
         return palette != null
             ? MushafSheetThemeScope(palette: palette!, child: sheetChild)
             : sheetChild;
+      },
+    );
+  }
+}
+
+/// Hosts a Mushaf floating audio overlay (`MushafAudioBar` or `MushafMiniFloatingPill`)
+/// inside a full-screen `Stack` so the user can smoothly drag it anywhere within
+/// safe screen bounds and keep its last dragged position during the reading session.
+class DraggableMushafAudioOverlay extends ConsumerStatefulWidget {
+  final StateProvider<Offset?> offsetProvider;
+  final double bottomClearance;
+  final bool alignEnd;
+  final bool allowHorizontalDrag;
+  final double estimatedWidth;
+  final double estimatedHeight;
+  final Widget child;
+
+  const DraggableMushafAudioOverlay({
+    super.key,
+    required this.offsetProvider,
+    required this.bottomClearance,
+    this.alignEnd = false,
+    this.allowHorizontalDrag = false,
+    this.estimatedWidth = 340,
+    this.estimatedHeight = 68,
+    required this.child,
+  });
+
+  @override
+  ConsumerState<DraggableMushafAudioOverlay> createState() =>
+      _DraggableMushafAudioOverlayState();
+}
+
+class _DraggableMushafAudioOverlayState
+    extends ConsumerState<DraggableMushafAudioOverlay> {
+  final GlobalKey _childKey = GlobalKey();
+  Size? _measuredSize;
+
+  void _scheduleMeasure() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final ctx = _childKey.currentContext;
+      final ro = ctx?.findRenderObject();
+      if (ro is RenderBox && ro.hasSize) {
+        final next = ro.size;
+        if (_measuredSize == null ||
+            (next.width - _measuredSize!.width).abs() > 0.5 ||
+            (next.height - _measuredSize!.height).abs() > 0.5) {
+          setState(() => _measuredSize = next);
+        }
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    _scheduleMeasure();
+    final savedOffset = ref.watch(widget.offsetProvider);
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final screenW = constraints.maxWidth;
+        final screenH = constraints.maxHeight;
+        final viewPad = MediaQuery.viewPaddingOf(context);
+        final topLimit = math.max(viewPad.top, 8.0) + 6.0;
+        final bottomPad = math.max(viewPad.bottom, 8.0);
+        final childW = _measuredSize?.width ??
+            math.min(screenW, widget.estimatedWidth);
+        final childH = _measuredSize?.height ?? widget.estimatedHeight;
+
+        final minLeft = widget.alignEnd ? 8.0 : 0.0;
+        final maxLeft = widget.alignEnd
+            ? math.max(minLeft, screenW - childW - 8.0)
+            : math.max(0.0, screenW - childW);
+        final defaultLeft = widget.alignEnd
+            ? math.max(minLeft, screenW - childW - 12.0)
+            : math.max(0.0, (screenW - childW) / 2.0);
+
+        final bottomLimit = screenH - bottomPad - widget.bottomClearance;
+        final maxTop = math.max(topLimit, bottomLimit - childH);
+        final defaultTop = maxTop;
+
+        final curLeft = (savedOffset?.dx ?? defaultLeft).clamp(minLeft, maxLeft);
+        final curTop = (savedOffset?.dy ?? defaultTop).clamp(topLimit, maxTop);
+
+        void applyDelta(Offset delta) {
+          final nextLeft = widget.allowHorizontalDrag
+              ? (curLeft + delta.dx).clamp(minLeft, maxLeft)
+              : defaultLeft;
+          final nextTop = (curTop + delta.dy).clamp(topLimit, maxTop);
+          ref.read(widget.offsetProvider.notifier).state =
+              Offset(nextLeft, nextTop);
+        }
+
+        final dragWrapped = widget.allowHorizontalDrag
+            ? GestureDetector(
+                behavior: HitTestBehavior.translucent,
+                onPanUpdate: (details) => applyDelta(details.delta),
+                onDoubleTap: () {
+                  HapticFeedback.selectionClick();
+                  ref.read(widget.offsetProvider.notifier).state = null;
+                },
+                child: KeyedSubtree(key: _childKey, child: widget.child),
+              )
+            : GestureDetector(
+                behavior: HitTestBehavior.translucent,
+                onVerticalDragUpdate: (details) => applyDelta(details.delta),
+                onDoubleTap: () {
+                  HapticFeedback.selectionClick();
+                  ref.read(widget.offsetProvider.notifier).state = null;
+                },
+                child: KeyedSubtree(key: _childKey, child: widget.child),
+              );
+
+        return Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Positioned(
+              left: curLeft,
+              top: curTop,
+              width: widget.alignEnd ? null : math.min(screenW, 600.0),
+              child: dragWrapped,
+            ),
+          ],
+        );
       },
     );
   }
