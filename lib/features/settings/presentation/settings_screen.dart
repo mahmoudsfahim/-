@@ -31,7 +31,6 @@ class SettingsState {
   final String geminiModel;
   final bool hasGeminiKey;
   final int hijriDayOffset;
-  final bool rajabNotificationEnabled;
 
   const SettingsState({
     this.themeMode = ThemeMode.system,
@@ -45,7 +44,6 @@ class SettingsState {
     this.geminiModel = 'gemini-3.8-flash',
     this.hasGeminiKey = false,
     this.hijriDayOffset = 0,
-    this.rajabNotificationEnabled = false,
   });
 
   SettingsState copyWith({
@@ -60,7 +58,6 @@ class SettingsState {
     String? geminiModel,
     bool? hasGeminiKey,
     int? hijriDayOffset,
-    bool? rajabNotificationEnabled,
   }) {
     return SettingsState(
       themeMode: themeMode ?? this.themeMode,
@@ -74,7 +71,6 @@ class SettingsState {
       geminiModel: geminiModel ?? this.geminiModel,
       hasGeminiKey: hasGeminiKey ?? this.hasGeminiKey,
       hijriDayOffset: hijriDayOffset ?? this.hijriDayOffset,
-      rajabNotificationEnabled: rajabNotificationEnabled ?? this.rajabNotificationEnabled,
     );
   }
 }
@@ -104,7 +100,6 @@ class SettingsNotifier extends StateNotifier<SettingsState> {
     final model = await GeminiRecitationService.getSelectedModel();
     final hasKey = await GeminiRecitationService.isKeyAvailable();
     final hijriOffset = (_prefs?.getInt('setting_hijri_day_offset') ?? 0).clamp(-2, 2);
-    final rajabNotif = _prefs?.getBool('setting_rajab_notification_enabled') ?? false;
 
     state = SettingsState(
       themeMode: ThemeMode.values[themeIndex.clamp(0, ThemeMode.values.length - 1)],
@@ -118,7 +113,6 @@ class SettingsNotifier extends StateNotifier<SettingsState> {
       geminiModel: model,
       hasGeminiKey: hasKey,
       hijriDayOffset: hijriOffset,
-      rajabNotificationEnabled: rajabNotif,
     );
   }
 
@@ -204,33 +198,10 @@ class SettingsNotifier extends StateNotifier<SettingsState> {
     final clamped = offset.clamp(-2, 2);
     state = state.copyWith(hijriDayOffset: clamped);
     await _prefs?.setInt('setting_hijri_day_offset', clamped);
-    if (state.rajabNotificationEnabled) {
-      await NotificationService.scheduleRajabNotification(
-        dayOffset: clamped,
-        promptPermission: false,
-      );
-    }
-  }
-
-  Future<bool> setRajabNotificationEnabled(bool enabled) async {
-    if (enabled) {
-      final ok = await NotificationService.scheduleRajabNotification(
-        dayOffset: state.hijriDayOffset,
-      );
-      if (!ok) {
-        state = state.copyWith(rajabNotificationEnabled: false);
-        await _prefs?.setBool('setting_rajab_notification_enabled', false);
-        return false;
-      }
-      state = state.copyWith(rajabNotificationEnabled: true);
-      await _prefs?.setBool('setting_rajab_notification_enabled', true);
-      return true;
-    } else {
-      state = state.copyWith(rajabNotificationEnabled: false);
-      await _prefs?.setBool('setting_rajab_notification_enabled', false);
-      await NotificationService.cancelRajabNotification();
-      return true;
-    }
+    await NotificationService.scheduleMonthlyHijriNotifications(
+      dayOffset: clamped,
+      promptPermission: true,
+    );
   }
 }
 
@@ -260,10 +231,6 @@ final selectedReciterIdProvider = Provider<String>((ref) {
 
 final hijriDayOffsetProvider = Provider<int>((ref) {
   return ref.watch(settingsProvider).hijriDayOffset;
-});
-
-final rajabNotificationEnabledProvider = Provider<bool>((ref) {
-  return ref.watch(settingsProvider).rajabNotificationEnabled;
 });
 
 class SettingsScreen extends ConsumerStatefulWidget {
@@ -741,7 +708,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ),
           const SizedBox(height: 16),
 
-          _buildSectionHeader('التقويم الهجري والأشهر الحرم'),
+          _buildSectionHeader('التقويم الهجري'),
           Card(
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
             child: Column(
@@ -753,13 +720,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       now,
                       dayOffset: settings.hijriDayOffset,
                     );
-                    final nextRajab = HijriCalendarService.upcomingRajabDates(
-                      now,
-                      count: 1,
-                      dayOffset: settings.hijriDayOffset,
-                    ).first;
-                    final nextRajabStr =
-                        '${nextRajab.year}/${nextRajab.month.toString().padLeft(2, '0')}/${nextRajab.day.toString().padLeft(2, '0')}';
 
                     return Column(
                       children: [
@@ -797,76 +757,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                 onSelected: (_) => settingsNotifier.setHijriDayOffset(offset),
                               );
                             }).toList(),
-                          ),
-                        ),
-                        const Divider(height: 1),
-                        SwitchListTile(
-                          secondary: const Icon(Icons.mosque_outlined, color: AppColors.gold),
-                          title: const Text(
-                            'تنبيه دخول شهر رجب (الأشهر الحرم)',
-                            style: TextStyle(fontFamily: 'Cairo'),
-                          ),
-                          subtitle: Text(
-                            'إشعار تلقائي في 1 رجب من كل عام هجري (الموعد القادم: $nextRajabStr)',
-                            style: const TextStyle(fontFamily: 'Cairo', fontSize: 11),
-                          ),
-                          value: settings.rajabNotificationEnabled,
-                          onChanged: (val) async {
-                            final messenger = ScaffoldMessenger.of(context);
-                            final ok = await settingsNotifier.setRajabNotificationEnabled(val);
-                            if (!context.mounted) return;
-                            if (!ok) {
-                              messenger.showSnackBar(
-                                const SnackBar(
-                                  content: Text(
-                                    'يرجى السماح بصلاحية الإشعارات لتفعيل تنبيه شهر رجب.',
-                                  ),
-                                ),
-                              );
-                            } else if (val) {
-                              messenger.showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    'تمت جدولة إشعار دخول شهر رجب (الموعد القادم: $nextRajabStr).',
-                                  ),
-                                ),
-                              );
-                            }
-                          },
-                        ),
-                        const Divider(height: 1),
-                        ListTile(
-                          leading: Icon(
-                            Icons.notifications_active_rounded,
-                            color: AppColors.adaptiveHeading(isDark),
-                          ),
-                          title: const Text(
-                            'تجربة إشعار شهر رجب',
-                            style: TextStyle(fontFamily: 'Cairo'),
-                          ),
-                          subtitle: const Text(
-                            'إرسال إشعار تجريبي فوري للتأكد من عمل التنبيهات',
-                            style: TextStyle(fontFamily: 'Cairo', fontSize: 11),
-                          ),
-                          trailing: OutlinedButton(
-                            onPressed: () async {
-                              final messenger = ScaffoldMessenger.of(context);
-                              final ok = await NotificationService.showRajabTestNotification();
-                              if (!context.mounted) return;
-                              messenger.showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    ok
-                                        ? 'تم إرسال إشعار تجريبي لشهر رجب المبارك.'
-                                        : 'يرجى السماح بصلاحية الإشعارات أولاً.',
-                                  ),
-                                ),
-                              );
-                            },
-                            child: const Text(
-                              'تجربة',
-                              style: TextStyle(fontFamily: 'Cairo', fontSize: 12),
-                            ),
                           ),
                         ),
                       ],
@@ -962,7 +852,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 const Divider(height: 1),
                 ListTile(
                   leading: const Icon(Icons.info_outline),
-                  title: const Text('عن تطبيق «جَوِّدْ»', style: TextStyle(fontFamily: 'Cairo')),
+                  title: const Text('عن تطبيق «جُود»', style: TextStyle(fontFamily: 'Cairo')),
                   subtitle: const Text('تطبيق عربي إسلامي أصلي 100% بدون إعلانات', style: TextStyle(fontFamily: 'Cairo', fontSize: 12)),
                   trailing: FutureBuilder<String>(
                     future: _installedVersionFuture,
@@ -1263,7 +1153,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         ),
         content: const SingleChildScrollView(
           child: Text(
-            'نحن في تطبيق «جَوِّدْ» نلتزم بأعلى معايير الخصوصية والأمانة الدينية والأخلاقية:\n\n'
+            'نحن في تطبيق «جُود» نلتزم بأعلى معايير الخصوصية والأمانة الدينية والأخلاقية:\n\n'
             '1. التسميع والتحليل الصوتي: تُحفظ تسجيلاتك مؤقتاً للمراجعة والمقارنة، وعند طلب التحليل بالذكاء الاصطناعي يُرسل مقطع الآية المسجل إلى Google Gemini API باستخدام مفتاحك الخاص المحفوظ محلياً لتقييم التشكيل والتجويد فقط.\n\n'
             '2. عدم جمع البيانات الشخصية: لا يتطلب التطبيق إنشاء حساب، ولا يجمع أي معلومات شخصية أو بيانات موقع جغرافي، وسجل ختمتك وإشاراتك المرجعية محفوظة محلياً على جهازك.\n\n'
             '3. الصلاحيات: صلاحية الميكروفون تُستخدم فقط أثناء ضغطك على زر التسجيل في استوديو التسميع، وصلاحية الإشعارات تُستخدم محلياً لتذكيرك بوردك اليومي.\n\n'

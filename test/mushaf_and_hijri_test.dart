@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jood_flutter/core/services/hijri_calendar_service.dart';
+import 'package:jood_flutter/core/services/notification_service.dart';
 import 'package:jood_flutter/core/utils/tajweed_parser.dart';
 import 'package:jood_flutter/features/mushaf/data/mushaf_lines_repository.dart';
 import 'package:jood_flutter/features/mushaf/domain/models/ayah.dart';
@@ -114,6 +115,48 @@ void main() {
         expect(h.month, 7);
         expect(h.day, 1);
       }
+    });
+
+    test('upcomingHijriMonthStarts returns next 12 first-of-month dates with offset & Arabic notification copy', () {
+      final now = DateTime(2026, 12, 12, 17, 30); // 3 Rajab 1448 AH
+      final upcoming = HijriCalendarService.upcomingHijriMonthStarts(
+        now,
+        count: 12,
+        dayOffset: 0,
+      );
+      expect(upcoming.length, 12);
+      expect(upcoming.first.hijriDate, const HijriDate(year: 1448, month: 8, day: 1));
+      expect(upcoming[1].hijriDate, const HijriDate(year: 1448, month: 9, day: 1));
+      expect(upcoming[5].hijriDate, const HijriDate(year: 1449, month: 1, day: 1));
+
+      for (final item in upcoming) {
+        expect(item.scheduledDateTime.isAfter(now), isTrue);
+        expect(item.scheduledDateTime.hour, 8);
+        expect(item.scheduledDateTime.minute, 0);
+        final roundTrip = HijriCalendarService.fromGregorian(
+          item.scheduledDateTime,
+          dayOffset: 0,
+        );
+        expect(roundTrip, item.hijriDate);
+      }
+
+      final plusOne = HijriCalendarService.upcomingHijriMonthStarts(
+        now,
+        count: 2,
+        dayOffset: 1,
+      );
+      expect(
+        plusOne.first.scheduledDateTime,
+        upcoming.first.scheduledDateTime.subtract(const Duration(days: 1)),
+      );
+      expect(
+        NotificationService.hijriMonthTitle,
+        'بداية شهر هجري جديد',
+      );
+      expect(
+        NotificationService.buildHijriMonthNotificationBody(upcoming.first.hijriDate),
+        'مبارك عليكم دخول شهر شعبان 1448 هـ',
+      );
     });
   });
 }

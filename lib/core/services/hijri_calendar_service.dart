@@ -56,6 +56,18 @@ class HijriDate {
   String toString() => '$year-${month.toString().padLeft(2, '0')}-${day.toString().padLeft(2, '0')} AH';
 }
 
+/// Represents an upcoming 1st-of-Hijri-month occurrence and its corresponding
+/// adjusted Gregorian [scheduledDateTime].
+class UpcomingHijriMonthStart {
+  final HijriDate hijriDate;
+  final DateTime scheduledDateTime;
+
+  const UpcomingHijriMonthStart({
+    required this.hijriDate,
+    required this.scheduledDateTime,
+  });
+}
+
 class HijriCalendarService {
   HijriCalendarService._();
 
@@ -246,6 +258,40 @@ class HijriCalendarService {
     final clampedOffset = dayOffset.clamp(-2, 2);
     final jdn = _hijriToJdn(hYear, hMonth, hDay) - clampedOffset;
     return jdnToGregorian(jdn);
+  }
+
+  /// Returns the next [count] upcoming occurrences of **1st of each Hijri month**
+  /// (at [hour]:[minute] local time), respecting the user's Hijri [dayOffset].
+  static List<UpcomingHijriMonthStart> upcomingHijriMonthStarts(
+    DateTime now, {
+    int count = 12,
+    int dayOffset = 0,
+    int hour = 8,
+    int minute = 0,
+  }) {
+    final currentHijri = fromGregorian(now, dayOffset: dayOffset);
+    int targetYear = currentHijri.year;
+    int targetMonth = currentHijri.month;
+    final results = <UpcomingHijriMonthStart>[];
+
+    while (results.length < count) {
+      final greg = toGregorian(targetYear, targetMonth, 1, dayOffset: dayOffset);
+      final candidate = DateTime(greg.year, greg.month, greg.day, hour, minute);
+      if (candidate.isAfter(now)) {
+        results.add(
+          UpcomingHijriMonthStart(
+            hijriDate: HijriDate(year: targetYear, month: targetMonth, day: 1),
+            scheduledDateTime: candidate,
+          ),
+        );
+      }
+      targetMonth++;
+      if (targetMonth > 12) {
+        targetMonth = 1;
+        targetYear++;
+      }
+    }
+    return results;
   }
 
   /// Returns the next [count] upcoming occurrences of **1 Rajab** (at [hour]:[minute] local time).

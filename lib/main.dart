@@ -10,6 +10,7 @@ import 'core/services/daily_verse_service.dart';
 import 'core/services/notification_service.dart';
 import 'core/theme/app_theme.dart';
 import 'core/widgets/app_update_dialog.dart';
+import 'core/widgets/jood_splash_overlay.dart';
 import 'features/settings/presentation/settings_screen.dart';
 
 void main() async {
@@ -33,7 +34,7 @@ void main() async {
   } catch (_) {}
   try {
     await NotificationService.initialize();
-    await NotificationService.syncRajabNotificationIfEnabled();
+    await NotificationService.syncMonthlyHijriNotifications();
   } catch (_) {}
   try {
     await DailyVerseService.syncHomeWidget();
@@ -47,10 +48,12 @@ void main() async {
 
 class JoodQuranApp extends ConsumerStatefulWidget {
   final bool enableUpdateCheck;
+  final bool showSplash;
 
   const JoodQuranApp({
     super.key,
     this.enableUpdateCheck = false,
+    this.showSplash = true,
   });
 
   @override
@@ -58,29 +61,41 @@ class JoodQuranApp extends ConsumerStatefulWidget {
 }
 
 class _JoodQuranAppState extends ConsumerState<JoodQuranApp> {
-  bool _startupUpdateChecked = false;
+  bool _startupTasksStarted = false;
+  Timer? _startupTimer;
 
   @override
   void initState() {
     super.initState();
     if (widget.enableUpdateCheck) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        _runStartupUpdateCheck();
+        _scheduleStartupTasks();
       });
     }
   }
 
-  Future<void> _runStartupUpdateCheck() async {
-    if (_startupUpdateChecked || !mounted) return;
-    _startupUpdateChecked = true;
-    await Future<void>.delayed(const Duration(milliseconds: 900));
-    if (!mounted) return;
-    final service = ref.read(appUpdateServiceProvider);
-    await AppUpdateDialog.checkAndPrompt(
-      contextResolver: () => rootNavigatorKey.currentContext,
-      service: service,
-      userInitiated: false,
-    );
+  @override
+  void dispose() {
+    _startupTimer?.cancel();
+    super.dispose();
+  }
+
+  void _scheduleStartupTasks() {
+    if (_startupTasksStarted || !mounted) return;
+    _startupTasksStarted = true;
+    _startupTimer = Timer(const Duration(milliseconds: 1350), () async {
+      if (!mounted) return;
+      await NotificationService.syncMonthlyHijriNotifications(
+        promptPermission: true,
+      );
+      if (!mounted) return;
+      final service = ref.read(appUpdateServiceProvider);
+      await AppUpdateDialog.checkAndPrompt(
+        contextResolver: () => rootNavigatorKey.currentContext,
+        service: service,
+        userInitiated: false,
+      );
+    });
   }
 
   @override
@@ -88,7 +103,7 @@ class _JoodQuranAppState extends ConsumerState<JoodQuranApp> {
     final themeMode = ref.watch(themeModeProvider);
 
     return MaterialApp.router(
-      title: 'جَوِّدْ',
+      title: 'جُود',
       debugShowCheckedModeBanner: false,
       themeMode: themeMode,
       theme: AppTheme.lightTheme,
@@ -107,7 +122,12 @@ class _JoodQuranAppState extends ConsumerState<JoodQuranApp> {
       builder: (context, child) {
         return Directionality(
           textDirection: TextDirection.rtl,
-          child: child ?? const SizedBox(),
+          child: Stack(
+            children: [
+              child ?? const SizedBox(),
+              if (widget.showSplash) const JoodSplashOverlay(),
+            ],
+          ),
         );
       },
     );

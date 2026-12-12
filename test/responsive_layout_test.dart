@@ -58,7 +58,7 @@ void main() {
         ),
       );
 
-      expect(find.text('جَوِّدْ'), findsOneWidget);
+      expect(find.text('جُود'), findsOneWidget);
       expect(find.text('منصة إتقان القرآن وأحكام التجويد'), findsOneWidget);
       final jeemAlign = tester.widget<Align>(
         find.ancestor(of: find.text('ج'), matching: find.byType(Align)).first,
@@ -69,7 +69,7 @@ void main() {
       // Ultra narrow 320px
       tester.view.physicalSize = const Size(320, 480);
       await tester.pumpAndSettle();
-      expect(find.text('جَوِّدْ'), findsOneWidget);
+      expect(find.text('جُود'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 

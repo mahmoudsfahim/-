@@ -13,19 +13,34 @@ class NotificationService {
 
   static const String channelId = 'jood_daily_reminder';
   static const String channelName = 'تذكير الورد القرآني';
-  static const String channelDesc = 'تنبيه يومي لمتابعة ورد التلاوة والحفظ في تطبيق جَوِّدْ';
+  static const String channelDesc = 'تنبيه يومي لمتابعة ورد التلاوة والحفظ في تطبيق جُود';
 
-  static const String sacredChannelId = 'jood_sacred_months';
-  static const String sacredChannelName = 'إشعارات الأشهر الحرم';
-  static const String sacredChannelDesc =
-      'تنبيهات دخول الأشهر الحرم والمناسبات الهجرية المباركة (مثل أول يوم من شهر رجب)';
+  static const String hijriMonthChannelId = 'jood_hijri_months';
+  static const String hijriMonthChannelName = 'بداية الأشهر الهجرية';
+  static const String hijriMonthChannelDesc =
+      'إشعار تلقائي في اليوم الأول من كل شهر هجري';
 
-  static const String rajabTitle = 'هلّ شهر رجب المبارك 🌙';
-  static const String rajabBody =
-      'اليوم هو أول أيام شهر رجب، وهو من الأشهر الحرم التي يُعظّم فيها الأجر؛ فأكثروا فيه من الطاعات والعمل الصالح.';
+  static const String hijriMonthTitle = 'بداية شهر هجري جديد';
 
-  static const List<int> _rajabNotificationIds = [2001, 2002, 2003];
-  static const int _rajabTestNotificationId = 2099;
+  static String buildHijriMonthNotificationBody(HijriDate hijriDate) {
+    return 'مبارك عليكم دخول شهر ${hijriDate.monthNameAr} ${hijriDate.year} هـ';
+  }
+
+  static const List<int> _legacyRajabNotificationIds = [2001, 2002, 2003, 2099];
+  static const List<int> _hijriMonthNotificationIds = [
+    2101,
+    2102,
+    2103,
+    2104,
+    2105,
+    2106,
+    2107,
+    2108,
+    2109,
+    2110,
+    2111,
+    2112,
+  ];
 
   static Future<void> initialize() async {
     tz.initializeTimeZones();
@@ -73,9 +88,9 @@ class NotificationService {
 
     await androidPlugin?.createNotificationChannel(
       const AndroidNotificationChannel(
-        sacredChannelId,
-        sacredChannelName,
-        description: sacredChannelDesc,
+        hijriMonthChannelId,
+        hijriMonthChannelName,
+        description: hijriMonthChannelDesc,
         importance: Importance.high,
       ),
     );
@@ -128,7 +143,7 @@ class NotificationService {
     await _notificationsPlugin.zonedSchedule(
       1001,
       'حان موعد وردك اليومي ✨',
-      '﴿ أَلَا بِذِكْرِ اللَّهِ تَطْمَئِنُّ الْقُلُوبُ ﴾ - افتح تطبيق جَوِّدْ واستكمل وردك اليوم.',
+      '﴿ أَلَا بِذِكْرِ اللَّهِ تَطْمَئِنُّ الْقُلُوبُ ﴾ - افتح تطبيق جُود واستكمل وردك اليوم.',
       scheduledDate,
       notificationDetails,
       androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
@@ -161,50 +176,38 @@ class NotificationService {
 
     await _notificationsPlugin.show(
       1002,
-      'تطبيق جَوِّدْ | القرآن الكريم',
+      'تطبيق جُود | القرآن الكريم',
       'تم تفعيل التذكيرات اليومية بنجاح.',
       notificationDetails,
       payload: 'confirmed',
     );
   }
 
-  /// Schedules local notifications for the next 3 consecutive occurrences of
-  /// **1 Rajab** (at 08:00 AM local time), respecting the user's Hijri [dayOffset].
-  static Future<bool> scheduleRajabNotification({
+  /// Schedules automatic notifications for the upcoming 12 occurrences of
+  /// the **1st day of each Hijri month** (at 08:00 AM local time), using the
+  /// user's Hijri [dayOffset] (-2..+2).
+  static Future<bool> scheduleMonthlyHijriNotifications({
     int dayOffset = 0,
-    bool promptPermission = true,
+    bool promptPermission = false,
   }) async {
+    await cancelMonthlyHijriNotifications();
+
     final granted = promptPermission ? await requestPermission() : await hasPermission();
     if (!granted) return false;
 
-    await cancelRajabNotification();
-
     final now = DateTime.now();
-    final upcomingDates = HijriCalendarService.upcomingRajabDates(
+    final upcomingMonths = HijriCalendarService.upcomingHijriMonthStarts(
       now,
-      count: _rajabNotificationIds.length,
+      count: _hijriMonthNotificationIds.length,
       dayOffset: dayOffset,
       hour: 8,
       minute: 0,
     );
 
-    const androidDetails = AndroidNotificationDetails(
-      sacredChannelId,
-      sacredChannelName,
-      channelDescription: sacredChannelDesc,
-      importance: Importance.high,
-      priority: Priority.high,
-      styleInformation: BigTextStyleInformation(rajabBody),
-      icon: '@mipmap/ic_launcher',
-    );
-
-    const notificationDetails = NotificationDetails(
-      android: androidDetails,
-      iOS: DarwinNotificationDetails(),
-    );
-
-    for (int i = 0; i < upcomingDates.length && i < _rajabNotificationIds.length; i++) {
-      final dt = upcomingDates[i];
+    for (int i = 0; i < upcomingMonths.length && i < _hijriMonthNotificationIds.length; i++) {
+      final item = upcomingMonths[i];
+      final dt = item.scheduledDateTime;
+      final body = buildHijriMonthNotificationBody(item.hijriDate);
       final tzDate = tz.TZDateTime(
         tz.local,
         dt.year,
@@ -213,66 +216,59 @@ class NotificationService {
         dt.hour,
         dt.minute,
       );
+      final notificationDetails = NotificationDetails(
+        android: AndroidNotificationDetails(
+          hijriMonthChannelId,
+          hijriMonthChannelName,
+          channelDescription: hijriMonthChannelDesc,
+          importance: Importance.high,
+          priority: Priority.high,
+          styleInformation: BigTextStyleInformation(body),
+          icon: '@mipmap/ic_launcher',
+        ),
+        iOS: const DarwinNotificationDetails(),
+      );
+
       await _notificationsPlugin.zonedSchedule(
-        _rajabNotificationIds[i],
-        rajabTitle,
-        rajabBody,
+        _hijriMonthNotificationIds[i],
+        hijriMonthTitle,
+        body,
         tzDate,
         notificationDetails,
         androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
         uiLocalNotificationDateInterpretation:
             UILocalNotificationDateInterpretation.absoluteTime,
-        payload: 'sacred_month_rajab',
+        payload: 'hijri_month_start_${item.hijriDate.year}_${item.hijriDate.month}',
       );
     }
 
     return true;
   }
 
-  static Future<void> cancelRajabNotification() async {
-    for (final id in _rajabNotificationIds) {
+  static Future<void> cancelMonthlyHijriNotifications() async {
+    for (final id in _legacyRajabNotificationIds) {
+      await _notificationsPlugin.cancel(id);
+    }
+    for (final id in _hijriMonthNotificationIds) {
       await _notificationsPlugin.cancel(id);
     }
   }
 
-  /// Immediately displays the 1 Rajab notification so users/developers can test it.
-  static Future<bool> showRajabTestNotification() async {
-    final granted = await requestPermission();
-    if (!granted) return false;
-
-    const androidDetails = AndroidNotificationDetails(
-      sacredChannelId,
-      sacredChannelName,
-      channelDescription: sacredChannelDesc,
-      importance: Importance.high,
-      priority: Priority.high,
-      styleInformation: BigTextStyleInformation(rajabBody),
-      icon: '@mipmap/ic_launcher',
-    );
-
-    const notificationDetails = NotificationDetails(
-      android: androidDetails,
-      iOS: DarwinNotificationDetails(),
-    );
-
-    await _notificationsPlugin.show(
-      _rajabTestNotificationId,
-      rajabTitle,
-      rajabBody,
-      notificationDetails,
-      payload: 'sacred_month_rajab_test',
-    );
-    return true;
-  }
-
-  /// Silently refreshes the rolling 3-year 1 Rajab schedule on app startup if enabled.
-  static Future<void> syncRajabNotificationIfEnabled() async {
+  /// Refreshes the rolling 12-month schedule for the 1st day of every Hijri month.
+  static Future<void> syncMonthlyHijriNotifications({
+    int? dayOffset,
+    bool promptPermission = false,
+  }) async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final enabled = prefs.getBool('setting_rajab_notification_enabled') ?? false;
-      if (!enabled) return;
-      final offset = prefs.getInt('setting_hijri_day_offset') ?? 0;
-      await scheduleRajabNotification(dayOffset: offset, promptPermission: false);
+      int effectiveOffset = (dayOffset ?? 0).clamp(-2, 2);
+      if (dayOffset == null) {
+        final prefs = await SharedPreferences.getInstance();
+        effectiveOffset = (prefs.getInt('setting_hijri_day_offset') ?? 0).clamp(-2, 2);
+      }
+      await scheduleMonthlyHijriNotifications(
+        dayOffset: effectiveOffset,
+        promptPermission: promptPermission,
+      );
     } catch (_) {}
   }
 }

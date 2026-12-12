@@ -97,7 +97,7 @@ class BrandEmblemButton extends StatelessWidget {
       message: 'العودة إلى الرئيسية',
       child: Semantics(
         button: true,
-        label: 'شعار جَوِّدْ - العودة إلى الرئيسية',
+        label: 'شعار جُود - العودة إلى الرئيسية',
         child: TactilePressWrapper(
           child: Material(
             color: Colors.transparent,
@@ -169,15 +169,27 @@ class BrandLogo extends StatelessWidget {
       shadowOpacity: useLightForeground ? 0.22 : 0.08,
     );
 
-    final wordmark = Text(
-      'جَوِّدْ',
-      style: TextStyle(
-        fontFamily: 'Amiri',
-        fontSize: (size * 0.70).clamp(18.0, 26.0),
-        fontWeight: FontWeight.bold,
-        color: primaryTextColor,
-        letterSpacing: 0.3,
-        height: 1.05,
+    final wordmark = Padding(
+      padding: const EdgeInsets.only(top: 3),
+      child: Text(
+        'جُود',
+        textHeightBehavior: const TextHeightBehavior(
+          applyHeightToFirstAscent: true,
+          applyHeightToLastDescent: true,
+        ),
+        strutStyle: StrutStyle(
+          fontFamily: 'Amiri',
+          fontSize: (size * 0.70).clamp(18.0, 26.0),
+          height: 1.45,
+          forceStrutHeight: true,
+        ),
+        style: TextStyle(
+          fontFamily: 'Amiri',
+          fontSize: (size * 0.70).clamp(18.0, 26.0),
+          fontWeight: FontWeight.bold,
+          color: primaryTextColor,
+          height: 1.45,
+        ),
       ),
     );
 

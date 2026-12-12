@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>جود</string>
+	<string>جُود</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -13,9 +13,9 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>جود</string>
+	<string>جُود</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>يحتاج تطبيق جود إلى إذن استخدام الميكروفون لتسجيل تلاوتك وتصحيح أحكام التجويد والتسميع.</string>
+	<string>يحتاج تطبيق جُود إلى إذن استخدام الميكروفون لتسجيل تلاوتك وتصحيح أحكام التجويد والتسميع.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>
