@@ -151,10 +151,17 @@ final qcfLinesRepositoryProvider = Provider<QcfLinesRepository>((ref) {
   return QcfLinesRepository();
 });
 
+const String qcfSurahWordPrefixGlyph = '\uE000';
+
+/// Returns only the Surah name glyph (without "سُورَةُ") in `SurahNames` font.
+String qcfSurahTitleOnlyGlyph(int surahNumber) {
+  final clamped = surahNumber.clamp(1, 114);
+  final bcdHex = int.parse('E${clamped.toString().padLeft(3, '0')}', radix: 16);
+  return String.fromCharCode(bcdHex);
+}
+
 /// Returns the KFGQPC `SurahNames` glyph sequence for [surahNumber] (`1..114`),
 /// combining the ornate `سُورَةُ` prefix (`\uE000`) with the BCD-coded surah glyph.
 String qcfSurahNameGlyph(int surahNumber) {
-  final clamped = surahNumber.clamp(1, 114);
-  final bcdHex = int.parse('E${clamped.toString().padLeft(3, '0')}', radix: 16);
-  return String.fromCharCodes([0xE000, bcdHex]);
+  return '$qcfSurahWordPrefixGlyph${qcfSurahTitleOnlyGlyph(surahNumber)}';
 }

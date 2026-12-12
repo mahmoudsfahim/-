@@ -225,6 +225,15 @@ void main() {
         QcfLineToken(ayahKey: '58:1', wordIndex: 1, codeV2: '\uFC42'),
         QcfLineToken(ayahKey: '58:1', wordIndex: -1, codeV2: '\uFC43'),
       ],
+      4: const [
+        QcfLineToken(ayahKey: '58:1', wordIndex: 2, codeV2: '\uFC44'),
+        QcfLineToken(ayahKey: '58:1', wordIndex: 3, codeV2: '\uFC45'),
+        QcfLineToken(ayahKey: '58:1', wordIndex: 4, codeV2: '\uFC46'),
+        QcfLineToken(ayahKey: '58:1', wordIndex: 5, codeV2: '\uFC47'),
+        QcfLineToken(ayahKey: '58:1', wordIndex: 6, codeV2: '\uFC48'),
+        QcfLineToken(ayahKey: '58:1', wordIndex: 7, codeV2: '\uFC49'),
+        QcfLineToken(ayahKey: '58:1', wordIndex: 8, codeV2: '\uFC4A'),
+      ],
     };
 
     tester.view.physicalSize = const Size(390, 844);
@@ -250,9 +259,20 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Verify SurahNames calligraphy glyph & QCF V4 Basmalah/Word tokens rendered
-    expect(find.text(qcfSurahNameGlyph(58)), findsOneWidget);
+    // Verify SurahNames calligraphy order: "سورة" on RTL right, "المجادلة" on RTL left
+    final prefixFinder = find.text(qcfSurahWordPrefixGlyph);
+    final surahTitleFinder = find.text(qcfSurahTitleOnlyGlyph(58));
+    expect(prefixFinder, findsOneWidget);
+    expect(surahTitleFinder, findsOneWidget);
+    final prefixRect = tester.getRect(prefixFinder);
+    final titleRect = tester.getRect(surahTitleFinder);
+    expect(prefixRect.left, greaterThanOrEqualTo(titleRect.right));
+
+    // Verify QCF V4 Basmalah & full-width edge-to-edge line stretch (>= 370px on 390px phone)
     expect(find.text('\uFC41 \uFC42 \uFC43 \uFC44'), findsOneWidget);
+    final rightMostWordRect = tester.getRect(find.text('\uFC44'));
+    final leftMostWordRect = tester.getRect(find.text('\uFC4A'));
+    expect(rightMostWordRect.right - leftMostWordRect.left, greaterThanOrEqualTo(370.0));
 
     final qcfTokenText = tester.widget<Text>(find.text('\uFC41'));
     expect(qcfTokenText.style?.fontFamily, 'QcfTest542_lt');

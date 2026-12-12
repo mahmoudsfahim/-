@@ -1097,7 +1097,7 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
                 Expanded(
                   child: LayoutBuilder(
                     builder: (context, constraints) {
-                      final innerHPad = (constraints.maxWidth * 0.022).clamp(8.0, 10.0);
+                      final innerHPad = (constraints.maxWidth * 0.018).clamp(6.0, 8.0);
                       return Padding(
                         padding: EdgeInsets.fromLTRB(innerHPad, 2, innerHPad, 2),
                         child: useScrollFallback
@@ -1247,14 +1247,19 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
 
     final slotHeight = (maxHeight * 10 / (totalFlex > 0 ? totalFlex : 150)).clamp(20.0, 84.0);
     // Bold, large QCF V4 (and UthmanicHafs Bold fallback) sizing across all 604 pages:
-    // maximize readability edge-to-edge while keeping 1.64 line-height clearance for Tashkeel.
+    // keep text layout box strictly within slotHeight so FittedBox never compresses line width inward.
     final isTablet = maxWidth >= 500;
     final sizeFactor = (widget.fontSize / 20.5).clamp(0.92, 1.15);
-    final widthIdealSize = (maxWidth / 13.8).clamp(22.0, isTablet ? 35.0 : 27.5);
-    final maxFontBySlotHeight = ((slotHeight - 1.0) / 1.64).clamp(15.0, 35.0);
+    final widthIdealSize = useQcf
+        ? (maxWidth / 12.2).clamp(24.0, isTablet ? 38.0 : 34.0)
+        : (maxWidth / 13.8).clamp(22.0, isTablet ? 35.0 : 27.5);
+    final qcfLineHeight = 1.38;
+    final maxFontBySlotHeight = useQcf
+        ? (slotHeight / 1.42).clamp(16.0, 36.0)
+        : ((slotHeight - 1.0) / 1.64).clamp(15.0, 35.0);
     final rawBaseFontSize = math
         .min(widthIdealSize * sizeFactor, maxFontBySlotHeight)
-        .clamp(15.0, isTablet ? 35.0 : 27.5);
+        .clamp(15.0, isTablet ? 36.0 : 34.0);
 
     // Measure every text line at rawBaseFontSize and apply a single uniform scale
     // across all 15 lines of the page so no single line shrinks inconsistently.
@@ -1276,7 +1281,7 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
         ? TextStyle(
             fontFamily: qcfPageFamily,
             fontSize: rawBaseFontSize,
-            height: 1.64,
+            height: qcfLineHeight,
           )
         : TextStyle(
             fontFamily: 'UthmanicHafs',
@@ -1296,7 +1301,7 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
       if (useQcf) {
         final qTokens = qcfLines[ln];
         if (qTokens == null || qTokens.isEmpty) continue;
-        double w = (qTokens.length - 1) * rawBaseFontSize * 0.14;
+        double w = (qTokens.length - 1) * rawBaseFontSize * 0.08;
         for (final t in qTokens) {
           w += measureWidth(t.codeV2, wordMeasureStyle);
         }
@@ -1313,7 +1318,7 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
         if (w > widestLine) widestLine = w;
       }
     }
-    final pageScale = widestLine > maxWidth ? (maxWidth * 0.99 / widestLine) : 1.0;
+    final pageScale = widestLine > maxWidth ? (maxWidth * 0.995 / widestLine) : 1.0;
     final baseFontSize = rawBaseFontSize * pageScale;
     final defaultColor = widget.palette.textColor;
 
@@ -1486,7 +1491,7 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
                 fontFamily: qcfPageFamily,
                 fontSize: baseFontSize,
                 color: defaultColor,
-                height: 1.64,
+                height: qcfLineHeight,
               ),
             );
             child = highlightBg == null
@@ -1593,10 +1598,12 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
             behavior: HitTestBehavior.opaque,
             onTap: handleTap,
             onLongPress: handleTap,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 1),
-              child: child,
-            ),
+            child: useQcf
+                ? child
+                : Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 1),
+                    child: child,
+                  ),
           ),
         );
 
@@ -1605,17 +1612,33 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
         }
       }
 
-      return Align(
-        alignment: Alignment.center,
+      if (shouldCenter) {
+        return Align(
+          alignment: Alignment.center,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.center,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              textDirection: TextDirection.rtl,
+              children: tokenWidgets,
+            ),
+          ),
+        );
+      }
+
+      return SizedBox(
+        width: double.infinity,
         child: FittedBox(
-          fit: BoxFit.scaleDown,
+          fit: BoxFit.fitWidth,
           alignment: Alignment.center,
           child: ConstrainedBox(
             constraints: BoxConstraints(minWidth: maxWidth),
             child: Row(
               mainAxisSize: MainAxisSize.max,
-              mainAxisAlignment:
-                  shouldCenter ? MainAxisAlignment.center : MainAxisAlignment.spaceBetween,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               crossAxisAlignment: CrossAxisAlignment.center,
               textDirection: TextDirection.rtl,
               children: tokenWidgets,
@@ -1681,7 +1704,7 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
     }
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 2),
+      padding: const EdgeInsets.fromLTRB(10, 4, 10, 2),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [

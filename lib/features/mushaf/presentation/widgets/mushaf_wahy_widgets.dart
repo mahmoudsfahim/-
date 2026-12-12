@@ -386,11 +386,18 @@ class WahySurahHeaderOrnament extends StatelessWidget {
   Widget build(BuildContext context) {
     final verticalMargin = availableHeight < 28 ? 0.5 : 1.5;
     final useQcfSurahGlyph = surahNumber != null && surahNumber! >= 1 && surahNumber! <= 114;
+    final qcfGlyphStyle = TextStyle(
+      fontFamily: 'SurahNames',
+      fontFamilyFallback: const ['Amiri'],
+      fontSize: (availableHeight * 0.72).clamp(16.0, 28.0),
+      color: palette.accentColor,
+      height: 1.2,
+    );
 
     return Semantics(
       label: 'سُورَةُ $surahName',
       child: Container(
-        margin: EdgeInsets.symmetric(vertical: verticalMargin, horizontal: 2),
+        margin: EdgeInsets.symmetric(vertical: verticalMargin),
         child: CustomPaint(
           painter: _IslamicSurahCartouchePainter(
             strokeColor: palette.ornamentColor,
@@ -399,38 +406,55 @@ class WahySurahHeaderOrnament extends StatelessWidget {
           ),
           child: Padding(
             padding: EdgeInsets.symmetric(
-              horizontal: 28,
+              horizontal: 24,
               vertical: (availableHeight * 0.08).clamp(1.5, 4.5),
             ),
             child: Center(
               child: FittedBox(
                 fit: BoxFit.scaleDown,
-                child: Text(
-                  useQcfSurahGlyph
-                      ? qcfSurahNameGlyph(surahNumber!)
-                      : 'سُورَةُ $surahName',
-                  maxLines: 1,
-                  textDirection: TextDirection.rtl,
-                  textHeightBehavior: const TextHeightBehavior(
-                    applyHeightToFirstAscent: true,
-                    applyHeightToLastDescent: true,
-                  ),
-                  style: useQcfSurahGlyph
-                      ? TextStyle(
-                          fontFamily: 'SurahNames',
-                          fontFamilyFallback: const ['Amiri'],
-                          fontSize: (availableHeight * 0.72).clamp(16.0, 28.0),
-                          color: palette.accentColor,
-                          height: 1.2,
-                        )
-                      : TextStyle(
+                child: useQcfSurahGlyph
+                    ? Row(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        textDirection: TextDirection.rtl,
+                        children: [
+                          Text(
+                            qcfSurahWordPrefixGlyph,
+                            maxLines: 1,
+                            textHeightBehavior: const TextHeightBehavior(
+                              applyHeightToFirstAscent: true,
+                              applyHeightToLastDescent: true,
+                            ),
+                            style: qcfGlyphStyle,
+                          ),
+                          const SizedBox(width: 5),
+                          Text(
+                            qcfSurahTitleOnlyGlyph(surahNumber!),
+                            maxLines: 1,
+                            textHeightBehavior: const TextHeightBehavior(
+                              applyHeightToFirstAscent: true,
+                              applyHeightToLastDescent: true,
+                            ),
+                            style: qcfGlyphStyle,
+                          ),
+                        ],
+                      )
+                    : Text(
+                        'سُورَةُ $surahName',
+                        maxLines: 1,
+                        textDirection: TextDirection.rtl,
+                        textHeightBehavior: const TextHeightBehavior(
+                          applyHeightToFirstAscent: true,
+                          applyHeightToLastDescent: true,
+                        ),
+                        style: TextStyle(
                           fontFamily: 'Amiri',
                           fontSize: (availableHeight * 0.56).clamp(13.0, 21.0),
                           fontWeight: FontWeight.bold,
                           color: palette.accentColor,
                           height: 1.3,
                         ),
-                ),
+                      ),
               ),
             ),
           ),
