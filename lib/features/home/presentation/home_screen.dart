@@ -482,7 +482,7 @@ class HomeScreen extends ConsumerWidget {
                           borderRadius: BorderRadius.circular(16),
                           onTap: () {
                             final notifier = ref.read(quranAudioProvider.notifier);
-                            if (activeAyah != null && isPlaying) {
+                            if (activeAyah != null) {
                               notifier.togglePlayPause();
                             } else {
                               notifier.resumeLastListening();

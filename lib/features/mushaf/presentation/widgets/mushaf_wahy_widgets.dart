@@ -799,58 +799,56 @@ class MushafRecitePagePill extends ConsumerWidget {
         spacing: 8,
         runSpacing: 6,
         children: [
+          // Primary General Play Button -> Smart Auto-Resume (Zero Pop-up)
           Material(
-        color: pillBg,
-        elevation: 6,
-        shadowColor: Colors.black.withValues(alpha: palette.isDark ? 0.5 : 0.22),
-        borderRadius: BorderRadius.circular(24),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(24),
-          onTap: () async {
-            HapticFeedback.lightImpact();
-            try {
-              final pageData =
-                  await ref.read(quranRepositoryProvider).getPageData(currentPage);
-              if (pageData.ayahs.isEmpty) return;
-              ref.read(quranAudioProvider.notifier).playAyah(
-                    pageData.ayahs.first,
-                    playlist: pageData.ayahs,
-                  );
-            } catch (_) {}
-          },
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            decoration: BoxDecoration(
+            color: pillBg,
+            elevation: 6,
+            shadowColor: Colors.black.withValues(alpha: palette.isDark ? 0.5 : 0.22),
+            borderRadius: BorderRadius.circular(24),
+            child: InkWell(
               borderRadius: BorderRadius.circular(24),
-              border: Border.all(
-                color: AppColors.gold.withValues(alpha: 0.70),
-                width: 1.1,
-              ),
-            ),
-            child: const Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  Icons.play_circle_filled_rounded,
-                  size: 20,
-                  color: AppColors.goldLight,
-                ),
-                SizedBox(width: 8),
-                Text(
-                  'تلاوة الصفحة كاملة',
-                  style: TextStyle(
-                    fontFamily: 'Cairo',
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.white,
+              onTap: () {
+                HapticFeedback.lightImpact();
+                ref
+                    .read(quranAudioProvider.notifier)
+                    .playOrResumeDirect(fallbackPage: currentPage);
+              },
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(24),
+                  border: Border.all(
+                    color: AppColors.gold.withValues(alpha: 0.70),
+                    width: 1.1,
                   ),
                 ),
-              ],
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.play_circle_filled_rounded,
+                      size: 20,
+                      color: AppColors.goldLight,
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      saved != null
+                          ? 'متابعة الاستماع (${saved.surahName}: ${saved.ayahInSurah})'
+                          : 'تلاوة الصفحة كاملة',
+                      style: const TextStyle(
+                        fontFamily: 'Cairo',
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
-        ),
-      ),
-          if (saved != null)
+          // Secondary pill to play currently viewed page when browsing a different page
+          if (saved != null && saved.pageNumber != currentPage)
             Material(
               color: palette.surfaceBg,
               elevation: 6,
@@ -858,9 +856,17 @@ class MushafRecitePagePill extends ConsumerWidget {
               borderRadius: BorderRadius.circular(24),
               child: InkWell(
                 borderRadius: BorderRadius.circular(24),
-                onTap: () {
+                onTap: () async {
                   HapticFeedback.lightImpact();
-                  ref.read(quranAudioProvider.notifier).resumeLastListening();
+                  try {
+                    final pageData = await ref
+                        .read(quranRepositoryProvider)
+                        .getPageData(currentPage);
+                    if (pageData.ayahs.isEmpty) return;
+                    ref.read(quranAudioProvider.notifier).playSurahFromAyah(
+                          pageData.ayahs.first,
+                        );
+                  } catch (_) {}
                 },
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
@@ -871,10 +877,10 @@ class MushafRecitePagePill extends ConsumerWidget {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.restore_rounded, size: 18, color: palette.ornamentColor),
+                      Icon(Icons.menu_book_rounded, size: 17, color: palette.ornamentColor),
                       const SizedBox(width: 6),
                       Text(
-                        'استكمال (${saved.surahName}: ${saved.ayahInSurah})',
+                        'تلاوة هذه الصفحة',
                         style: TextStyle(
                           fontFamily: 'Cairo',
                           fontSize: 11.5,
@@ -1036,7 +1042,6 @@ class WahyAyahQuickBar extends ConsumerStatefulWidget {
 
 class _WahyAyahQuickBarState extends ConsumerState<WahyAyahQuickBar> {
   bool _showTafseer = false;
-  bool _showPlayModes = false;
   bool _showCopyModes = false;
   bool _loadingTafseer = false;
   String? _tafseerText;
@@ -1046,7 +1051,6 @@ class _WahyAyahQuickBarState extends ConsumerState<WahyAyahQuickBar> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.ayah.number != widget.ayah.number) {
       _showTafseer = false;
-      _showPlayModes = false;
       _showCopyModes = false;
       _loadingTafseer = false;
       _tafseerText = null;
@@ -1060,7 +1064,6 @@ class _WahyAyahQuickBarState extends ConsumerState<WahyAyahQuickBar> {
     }
     setState(() {
       _showTafseer = true;
-      _showPlayModes = false;
       _showCopyModes = false;
     });
     if (_tafseerText != null || _loadingTafseer) return;
@@ -1090,9 +1093,7 @@ class _WahyAyahQuickBarState extends ConsumerState<WahyAyahQuickBar> {
   @override
   Widget build(BuildContext context) {
     final p = widget.palette;
-    final audioState = ref.watch(quranAudioProvider);
     final audioNotifier = ref.read(quranAudioProvider.notifier);
-    final saved = audioState.savedProgress;
     final isBookmarked = ref.watch(userProgressProvider).bookmarks.any(
           (b) =>
               b.surahNumber == widget.ayah.surahNumber &&
@@ -1170,92 +1171,6 @@ class _WahyAyahQuickBarState extends ConsumerState<WahyAyahQuickBar> {
                     ),
                   ),
                 ],
-              ),
-
-              // 1. Inline Playback Modes Drawer (4 modes)
-              AnimatedSize(
-                duration: const Duration(milliseconds: 200),
-                curve: Curves.easeOutCubic,
-                child: _showPlayModes
-                    ? Container(
-                        margin: const EdgeInsets.only(top: 8),
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: p.background,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(
-                            color: p.ornamentColor.withValues(alpha: 0.30),
-                          ),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: _MiniModeButton(
-                                    icon: Icons.looks_one_outlined,
-                                    label: 'هذه الآية فقط',
-                                    palette: p,
-                                    onTap: () {
-                                      HapticFeedback.lightImpact();
-                                      audioNotifier.playSingleAyah(widget.ayah);
-                                      widget.onClose();
-                                    },
-                                  ),
-                                ),
-                                const SizedBox(width: 6),
-                                Expanded(
-                                  child: _MiniModeButton(
-                                    icon: Icons.playlist_play_rounded,
-                                    label: 'استكمال السورة من هنا',
-                                    palette: p,
-                                    isPrimary: true,
-                                    onTap: () {
-                                      HapticFeedback.lightImpact();
-                                      audioNotifier.playSurahFromAyah(widget.ayah);
-                                      widget.onClose();
-                                    },
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 6),
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: _MiniModeButton(
-                                    icon: Icons.replay_rounded,
-                                    label: 'السورة كاملة من البداية',
-                                    palette: p,
-                                    onTap: () {
-                                      HapticFeedback.lightImpact();
-                                      audioNotifier.playFullSurah(widget.ayah.surahNumber);
-                                      widget.onClose();
-                                    },
-                                  ),
-                                ),
-                                if (saved != null) ...[
-                                  const SizedBox(width: 6),
-                                  Expanded(
-                                    child: _MiniModeButton(
-                                      icon: Icons.restore_rounded,
-                                      label: 'من آخر توقف (${saved.surahName}: ${saved.ayahInSurah})',
-                                      palette: p,
-                                      onTap: () {
-                                        HapticFeedback.lightImpact();
-                                        audioNotifier.resumeLastListening();
-                                        widget.onClose();
-                                      },
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ],
-                        ),
-                      )
-                    : const SizedBox.shrink(),
               ),
 
               // 2. Inline Copy Options Drawer (With / Without Diacritics)
@@ -1380,20 +1295,13 @@ class _WahyAyahQuickBarState extends ConsumerState<WahyAyahQuickBar> {
                     },
                   ),
                   _QuickActionItem(
-                    icon: _showPlayModes
-                        ? Icons.play_circle_filled_rounded
-                        : Icons.play_arrow_rounded,
+                    icon: Icons.play_arrow_rounded,
                     label: 'استماع',
-                    color: _showPlayModes ? AppColors.gold : iconColor,
+                    color: iconColor,
                     onTap: () {
-                      HapticFeedback.selectionClick();
-                      setState(() {
-                        _showPlayModes = !_showPlayModes;
-                        if (_showPlayModes) {
-                          _showCopyModes = false;
-                          _showTafseer = false;
-                        }
-                      });
+                      HapticFeedback.lightImpact();
+                      audioNotifier.playSurahFromAyah(widget.ayah);
+                      widget.onClose();
                     },
                   ),
                   _QuickActionItem(
@@ -1440,8 +1348,7 @@ class _WahyAyahQuickBarState extends ConsumerState<WahyAyahQuickBar> {
                       setState(() {
                         _showCopyModes = !_showCopyModes;
                         if (_showCopyModes) {
-                          _showPlayModes = false;
-                          _showTafseer = false;
+                                              _showTafseer = false;
                         }
                       });
                     },
@@ -1661,7 +1568,7 @@ Future<void> showQuranPlaybackModesSheet(
           final audioState = ref.watch(quranAudioProvider);
           final audioNotifier = ref.read(quranAudioProvider.notifier);
           final saved = audioState.savedProgress;
-
+      
           Widget buildOptionTile({
             required IconData icon,
             required String title,

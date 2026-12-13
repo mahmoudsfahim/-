@@ -125,6 +125,50 @@ class MushafAudioBar extends ConsumerWidget {
     }
   }
 
+  /// Subtle compact "من البداية" restart chip shown when playing past Ayah 1.
+  Widget _buildRestartSurahChip({
+    required QuranAudioNotifier audioNotifier,
+    required bool isDark,
+  }) {
+    final bg = AppColors.gold.withValues(alpha: isDark ? 0.16 : 0.12);
+    final border = AppColors.gold.withValues(alpha: 0.45);
+    final fg = palette?.accentColor ?? (isDark ? AppColors.goldLight : AppColors.deepEmerald);
+    return Material(
+      color: bg,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () {
+          HapticFeedback.lightImpact();
+          audioNotifier.restartCurrentSurah();
+        },
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: border, width: 0.8),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.replay_rounded, size: 12, color: fg),
+              const SizedBox(width: 3),
+              Text(
+                'من البداية',
+                style: TextStyle(
+                  fontFamily: 'Cairo',
+                  fontSize: 9.5,
+                  fontWeight: FontWeight.bold,
+                  color: fg,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   /// Compact Mini Player (نحيف ومضغوط للقراءة دون حجب المصحف)
   Widget _buildMiniPlayer(
     BuildContext context,
@@ -169,14 +213,29 @@ class MushafAudioBar extends ConsumerWidget {
                       const Icon(Icons.arrow_drop_down, size: 16, color: AppColors.gold),
                     ],
                   ),
-                  Text(
-                    'سورة ${currentAyah.surahName} • آية ${currentAyah.numberInSurah} (${_scopeLabel(audioState.playbackScope)})',
-                    style: TextStyle(
-                      fontFamily: 'Cairo',
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w600,
-                      color: palette?.textColor ?? (isDark ? Colors.white70 : Colors.black87),
-                    ),
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          'سورة ${currentAyah.surahName} • آية ${currentAyah.numberInSurah}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontFamily: 'Cairo',
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w600,
+                            color: palette?.textColor ?? (isDark ? Colors.white70 : Colors.black87),
+                          ),
+                        ),
+                      ),
+                      if (currentAyah.numberInSurah > 1) ...[
+                        const SizedBox(width: 6),
+                        _buildRestartSurahChip(
+                          audioNotifier: audioNotifier,
+                          isDark: isDark,
+                        ),
+                      ],
+                    ],
                   ),
                 ],
               ),
@@ -393,6 +452,27 @@ class MushafAudioBar extends ConsumerWidget {
             ),
           ],
         ),
+        if (currentAyah.numberInSurah > 1) ...[
+          const SizedBox(height: 4),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                _scopeLabel(audioState.playbackScope),
+                style: TextStyle(
+                  fontFamily: 'Cairo',
+                  fontSize: 10,
+                  color: palette?.subtleText ?? (isDark ? Colors.white60 : Colors.black54),
+                ),
+              ),
+              const SizedBox(width: 8),
+              _buildRestartSurahChip(
+                audioNotifier: audioNotifier,
+                isDark: isDark,
+              ),
+            ],
+          ),
+        ],
         // Error notice if audio failed (e.g. offline and not cached)
         if (audioState.errorMessage != null) ...[
           const SizedBox(height: 6),

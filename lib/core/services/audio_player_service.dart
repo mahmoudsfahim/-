@@ -324,11 +324,17 @@ class QuranAudioNotifier extends StateNotifier<QuranAudioState> {
           playerState.processingState == ProcessingState.loading;
       final isCompleted =
           playerState.processingState == ProcessingState.completed;
+      final wasPlaying = state.isPlaying;
 
       state = state.copyWith(
         isPlaying: isPlaying && !isCompleted,
         isLoading: _isLoadingAyah || isBuffering,
       );
+
+      // Persist last played (surahNumber, ayahNumber) on any pause transition
+      if (wasPlaying && !isPlaying && !isCompleted && state.currentAyah != null) {
+        unawaited(_saveListeningProgress(state.currentAyah!));
+      }
 
       if (isCompleted && !_isLoadingAyah) {
         _handlePlaylistOrRepeatCompleted();
@@ -515,6 +521,55 @@ class QuranAudioNotifier extends StateNotifier<QuranAudioState> {
     }
   }
 
+  /// Jump immediately back to Ayah 1 of the currently active Surah.
+  Future<void> restartCurrentSurah() async {
+    if (_isDisposed) return;
+    final surahNum = state.currentAyah?.surahNumber ?? state.currentSurahNumber;
+    if (surahNum == null) return;
+    // Fast gapless seek to Ayah 1 if the full Surah is already loaded in _currentPlaylist
+    if (_currentPlaylist.isNotEmpty &&
+        _currentPlaylist.first.surahNumber == surahNum &&
+        _currentPlaylist.first.numberInSurah == 1 &&
+        _player.audioSource is ConcatenatingAudioSource &&
+        !_isLoadingAyah &&
+        state.errorMessage == null) {
+      final firstAyah = _currentPlaylist.first;
+      _currentPlaylistIndex = 0;
+      state = state.copyWith(
+        currentAyah: firstAyah,
+        currentSurahNumber: firstAyah.surahNumber,
+        currentAyahInSurah: 1,
+        currentRepeatCount: 1,
+        playbackScope: AudioPlaybackScope.fullSurah,
+        clearError: true,
+      );
+      unawaited(_saveListeningProgress(firstAyah));
+      await _player.seek(Duration.zero, index: 0);
+      await _player.play();
+      _precacheUpcomingAyahs(0);
+      return;
+    }
+    await playFullSurah(surahNum);
+  }
+
+  /// Smart Auto-Resume Direct Play: resumes saved (surahNumber, ayahNumber)
+  /// immediately if present, otherwise starts playing from [fallbackPage].
+  Future<void> playOrResumeDirect({int fallbackPage = 1}) async {
+    if (_isDisposed) return;
+    if (state.savedProgress != null) {
+      await resumeLastListening();
+      return;
+    }
+    try {
+      final pageData =
+          await _ref.read(quranRepositoryProvider).getPageData(fallbackPage);
+      if (pageData.ayahs.isEmpty || _isDisposed) return;
+      await playSurahFromAyah(pageData.ayahs.first);
+    } catch (e) {
+      if (kDebugMode) print('Error in playOrResumeDirect: $e');
+    }
+  }
+
   /// تشغيل سورة كاملة أو قائمة آيات متصلة بدون فواصل (True Gapless Playback)
   Future<void> playSurah(
     List<Ayah> surahAyahs, {
@@ -572,6 +627,7 @@ class QuranAudioNotifier extends StateNotifier<QuranAudioState> {
             currentAyahInSurah: ayah.numberInSurah,
             clearError: true,
           );
+          unawaited(_saveListeningProgress(ayah));
           await _player.seek(Duration.zero, index: existingIdx);
           await _player.play();
           _precacheUpcomingAyahs(existingIdx);

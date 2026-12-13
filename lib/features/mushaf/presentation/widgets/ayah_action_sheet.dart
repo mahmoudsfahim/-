@@ -101,7 +101,9 @@ class _AyahActionSheetState extends ConsumerState<AyahActionSheet> {
               BoxShadow(color: Colors.black54, blurRadius: 24, offset: Offset(0, -4)),
             ],
           ),
-          child: ListView(
+          child: Material(
+            type: MaterialType.transparency,
+            child: ListView(
             controller: scrollController,
             children: [
               // Drag handle
@@ -553,6 +555,7 @@ class _AyahActionSheetState extends ConsumerState<AyahActionSheet> {
                 },
               ),
             ],
+          ),
           ),
         );
       },

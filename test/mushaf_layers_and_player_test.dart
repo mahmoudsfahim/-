@@ -67,6 +67,18 @@ class _FakeAudioNotifier extends StateNotifier<QuranAudioState>
   }
 
   @override
+  Future<void> restartCurrentSurah() async {
+    lastModeCalled = 'restartSurah:${state.currentAyah?.surahNumber}';
+  }
+
+  @override
+  Future<void> playOrResumeDirect({int fallbackPage = 1}) async {
+    lastModeCalled = state.savedProgress != null
+        ? 'autoResume:${state.savedProgress!.surahNumber}:${state.savedProgress!.ayahInSurah}'
+        : 'pagePlay:$fallbackPage';
+  }
+
+  @override
   Future<void> stop() async {
     state = const QuranAudioState();
   }
@@ -313,6 +325,7 @@ void main() {
             child: MaterialApp(
               home: Scaffold(
                 body: WahyAyahQuickBar(
+                  key: ValueKey(theme),
                   ayah: sampleAyah,
                   pageAyahs: const [sampleAyah],
                   palette: palette,
@@ -333,17 +346,10 @@ void main() {
         expect(find.text('نسخ بالتشكيل'), findsOneWidget);
         expect(find.text('نسخ بدون تشكيل'), findsOneWidget);
 
-        // Open Listening options -> verify all 4 playback modes work
+        // Direct play on chosen ayah -> starts immediately with NO pop-up
         await tester.tap(find.text('استماع'));
         await tester.pumpAndSettle();
-        expect(find.text('هذه الآية فقط'), findsOneWidget);
-        expect(find.text('استكمال السورة من هنا'), findsOneWidget);
-        expect(find.text('السورة كاملة من البداية'), findsOneWidget);
-        expect(find.textContaining('من آخر توقف'), findsOneWidget);
-
-        await tester.tap(find.text('هذه الآية فقط'));
-        await tester.pumpAndSettle();
-        expect(fakeAudio.lastModeCalled, 'single:1:1');
+        expect(fakeAudio.lastModeCalled, 'fromAyah:1:1');
       }
     },
   );
@@ -436,6 +442,74 @@ void main() {
       await tester.pumpAndSettle();
       final topClampedRect = tester.getRect(find.byType(MushafAudioBar));
       expect(topClampedRect.top, greaterThanOrEqualTo(14.0));
+    },
+  );
+
+  testWidgets(
+    'Smart Auto-Resume pill resumes directly without pop-up, and Media Player shows "من البداية" restart chip only when past Ayah 1',
+    (tester) async {
+      final fakeAudio = _FakeAudioNotifier();
+      fakeAudio.setSaved(
+        const SavedListeningProgress(
+          surahNumber: 4,
+          surahName: 'النساء',
+          ayahInSurah: 12,
+          globalAyahNumber: 505,
+          pageNumber: 79,
+        ),
+      );
+
+      final palette = MushafPaperPalette.of(MushafPaperTheme.warmPaper);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            quranAudioProvider.overrideWith((ref) => fakeAudio),
+          ],
+          child: MaterialApp(
+            home: Scaffold(
+              body: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  MushafRecitePagePill(palette: palette),
+                  const SizedBox(height: 16),
+                  MushafAudioBar(palette: palette),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+
+      // 1. General Play button shows saved resume target and resumes directly (no pop-up)
+      expect(find.text('متابعة الاستماع (النساء: 12)'), findsOneWidget);
+      await tester.tap(find.text('متابعة الاستماع (النساء: 12)'));
+      await tester.pumpAndSettle();
+      expect(fakeAudio.lastModeCalled, 'autoResume:4:12');
+
+      // 2. When playing Ayah 1 -> "من البداية" chip is hidden
+      fakeAudio.setMockAyah(sampleAyah, playing: true);
+      await tester.pumpAndSettle();
+      expect(find.text('من البداية'), findsNothing);
+
+      // 3. When playing past Ayah 1 -> "من البداية" chip appears and triggers restartCurrentSurah()
+      const ayah5 = Ayah(
+        number: 5,
+        numberInSurah: 5,
+        text: 'إِيَّاكَ نَعْبُدُ وَإِيَّاكَ نَسْتَعِينُ',
+        surahNumber: 1,
+        surahName: 'الفاتحة',
+        page: 1,
+        juz: 1,
+        hizbQuarter: 1,
+      );
+      fakeAudio.setMockAyah(ayah5, playing: true);
+      await tester.pumpAndSettle();
+      expect(find.text('من البداية'), findsOneWidget);
+
+      await tester.tap(find.text('من البداية'));
+      await tester.pumpAndSettle();
+      expect(fakeAudio.lastModeCalled, 'restartSurah:1');
     },
   );
 }
