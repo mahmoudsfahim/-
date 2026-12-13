@@ -56,8 +56,8 @@ class _MushafScreenState extends ConsumerState<MushafScreen> {
   final Set<int> _revealedAyahs = {};
   String? _highlightedAyahKey;
   Timer? _autoHideTimer;
-  double _lockedTopPadding = 0;
-  double _lockedBottomPadding = 0;
+  double _portraitTopPadding = 0;
+  double _portraitBottomPadding = 0;
 
   @override
   void initState() {
@@ -87,9 +87,12 @@ class _MushafScreenState extends ConsumerState<MushafScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final viewPad = MediaQuery.viewPaddingOf(context);
-    if (viewPad.top > _lockedTopPadding) _lockedTopPadding = viewPad.top;
-    if (viewPad.bottom > _lockedBottomPadding) _lockedBottomPadding = viewPad.bottom;
+    final isLandscape = MediaQuery.orientationOf(context) == Orientation.landscape;
+    if (!isLandscape) {
+      final viewPad = MediaQuery.viewPaddingOf(context);
+      if (viewPad.top > _portraitTopPadding) _portraitTopPadding = viewPad.top;
+      if (viewPad.bottom > _portraitBottomPadding) _portraitBottomPadding = viewPad.bottom;
+    }
   }
 
   void _cancelAutoHide() {
@@ -268,8 +271,16 @@ class _MushafScreenState extends ConsumerState<MushafScreen> {
       }
     });
     final pageBg = palette.background;
-    final topSafe = math.max(_lockedTopPadding, 6.0);
-    final bottomSafe = math.max(_lockedBottomPadding, 4.0);
+    final viewPad = MediaQuery.viewPaddingOf(context);
+    final isLandscape = MediaQuery.orientationOf(context) == Orientation.landscape;
+    final topSafe = isLandscape
+        ? math.max(viewPad.top, 4.0)
+        : math.max(_portraitTopPadding, 6.0);
+    final bottomSafe = isLandscape
+        ? math.max(viewPad.bottom, 4.0)
+        : math.max(_portraitBottomPadding, 4.0);
+    final leftSafe = isLandscape ? viewPad.left : 0.0;
+    final rightSafe = isLandscape ? viewPad.right : 0.0;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: overlayStyle,
@@ -280,7 +291,7 @@ class _MushafScreenState extends ConsumerState<MushafScreen> {
             // 1. Base Layer: Full-Screen Mushaf PageView (Zero Layout Shift)
             Positioned.fill(
               child: Padding(
-                padding: EdgeInsets.only(top: topSafe, bottom: bottomSafe),
+                padding: EdgeInsets.fromLTRB(leftSafe, topSafe, rightSafe, bottomSafe),
                 child: GestureDetector(
                   behavior: HitTestBehavior.translucent,
                   onTap: _toggleBars,
@@ -404,8 +415,13 @@ class _MushafScreenState extends ConsumerState<MushafScreen> {
   }) {
     final barBg = isDark ? const Color(0xFF14241D) : AppColors.deepEmerald;
 
+    final viewPad = MediaQuery.viewPaddingOf(context);
+    final isLandscape = MediaQuery.orientationOf(context) == Orientation.landscape;
+    final leftPad = isLandscape ? math.max(viewPad.left, 12.0) : 12.0;
+    final rightPad = isLandscape ? math.max(viewPad.right, 12.0) : 12.0;
+
     return Container(
-      padding: EdgeInsets.fromLTRB(12, topSafePadding + 4, 12, 8),
+      padding: EdgeInsets.fromLTRB(leftPad, topSafePadding + 4, rightPad, 8),
       decoration: BoxDecoration(
         color: barBg,
         borderRadius: const BorderRadius.vertical(bottom: Radius.circular(18)),
@@ -1084,12 +1100,13 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
         final hasLineData = useQcfActive ? qcfLines.isNotEmpty : pageLines.isNotEmpty;
         final useScrollFallback = !hasLineData || widget.fontSize >= 28.0;
 
-        return Container(
-          color: widget.palette.background,
-          child: ResponsiveContainer(
-            maxWidth: 640,
-            applyAdaptiveHorizontalPadding: false,
-            child: Column(
+        return OrientationBuilder(
+          builder: (context, orientation) {
+            final isLandscape = orientation == Orientation.landscape;
+            final screenW = MediaQuery.sizeOf(context).width;
+            final landscapeMaxW = math.min(screenW * 0.85, 760.0);
+
+            final Widget pageColumn = Column(
               children: [
                 // Classic Madinah Top Margin (Juz/Hizb on RTL right, Surah name on RTL left)
                 _buildPageHeader(pageData, widget.isDark),
@@ -1098,41 +1115,81 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
                 Expanded(
                   child: LayoutBuilder(
                     builder: (context, constraints) {
-                      final innerHPad = (constraints.maxWidth * 0.018).clamp(6.0, 8.0);
-                      return Padding(
-                        padding: EdgeInsets.fromLTRB(innerHPad, 2, innerHPad, 2),
-                        child: useScrollFallback
-                            ? LayoutBuilder(
-                                builder: (context, innerConstraints) => SingleChildScrollView(
-                                  child: ConstrainedBox(
-                                    constraints: BoxConstraints(
-                                      minHeight: innerConstraints.maxHeight,
-                                    ),
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                                      children: _buildSurahHeadersAndText(
-                                        pageData,
-                                        widget.isDark,
-                                        widget.fontSize,
-                                        widget.audioState,
-                                      ),
-                                    ),
+                      final innerHPad = isLandscape
+                          ? 16.0
+                          : (constraints.maxWidth * 0.018).clamp(6.0, 8.0);
+                      if (useScrollFallback) {
+                        return Padding(
+                          padding: EdgeInsets.fromLTRB(
+                            innerHPad,
+                            isLandscape ? 8.0 : 2.0,
+                            innerHPad,
+                            isLandscape ? 8.0 : 2.0,
+                          ),
+                          child: LayoutBuilder(
+                            builder: (context, innerConstraints) => SingleChildScrollView(
+                              physics: const BouncingScrollPhysics(),
+                              child: ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  minHeight: innerConstraints.maxHeight,
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: _buildSurahHeadersAndText(
+                                    pageData,
+                                    widget.isDark,
+                                    widget.fontSize,
+                                    widget.audioState,
                                   ),
                                 ),
-                              )
-                            : LayoutBuilder(
-                                builder: (context, innerConstraints) => _buildMadinah15LinePage(
-                                  pageData: pageData,
-                                  pageLines: pageLines,
-                                  qcfLines: qcfLines,
-                                  qcfPageFamily: _qcfPageFamily,
-                                  qcfBasmalahFamily: _qcfBasmalahFamily,
-                                  maxWidth: innerConstraints.maxWidth,
-                                  maxHeight: innerConstraints.maxHeight,
-                                  isDark: widget.isDark,
-                                  audioState: widget.audioState,
-                                ),
                               ),
+                            ),
+                          ),
+                        );
+                      }
+
+                      if (isLandscape) {
+                        final hasAudio = widget.audioState.currentAyah != null;
+                        final contentW = math.max(120.0, constraints.maxWidth - innerHPad * 2);
+                        return SingleChildScrollView(
+                          physics: const BouncingScrollPhysics(),
+                          padding: EdgeInsets.fromLTRB(
+                            innerHPad,
+                            8.0,
+                            innerHPad,
+                            hasAudio ? 56.0 : 8.0,
+                          ),
+                          child: _buildMadinah15LinePage(
+                            pageData: pageData,
+                            pageLines: pageLines,
+                            qcfLines: qcfLines,
+                            qcfPageFamily: _qcfPageFamily,
+                            qcfBasmalahFamily: _qcfBasmalahFamily,
+                            maxWidth: contentW,
+                            maxHeight: constraints.maxHeight,
+                            isDark: widget.isDark,
+                            audioState: widget.audioState,
+                            isLandscapeScrollable: true,
+                          ),
+                        );
+                      }
+
+                      return Padding(
+                        padding: EdgeInsets.fromLTRB(innerHPad, 2, innerHPad, 2),
+                        child: LayoutBuilder(
+                          builder: (context, innerConstraints) => _buildMadinah15LinePage(
+                            pageData: pageData,
+                            pageLines: pageLines,
+                            qcfLines: qcfLines,
+                            qcfPageFamily: _qcfPageFamily,
+                            qcfBasmalahFamily: _qcfBasmalahFamily,
+                            maxWidth: innerConstraints.maxWidth,
+                            maxHeight: innerConstraints.maxHeight,
+                            isDark: widget.isDark,
+                            audioState: widget.audioState,
+                            isLandscapeScrollable: false,
+                          ),
+                        ),
                       );
                     },
                   ),
@@ -1141,8 +1198,24 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
                 // Classic centered Bottom Page Number (constant height -> Zero Layout Shift)
                 _buildPageFooter(pageData, widget.isDark),
               ],
-            ),
-          ),
+            );
+
+            return Container(
+              color: widget.palette.background,
+              child: isLandscape
+                  ? Center(
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(maxWidth: landscapeMaxW),
+                        child: pageColumn,
+                      ),
+                    )
+                  : ResponsiveContainer(
+                      maxWidth: 640,
+                      applyAdaptiveHorizontalPadding: false,
+                      child: pageColumn,
+                    ),
+            );
+          },
         );
       },
     );
@@ -1158,6 +1231,7 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
     required double maxHeight,
     required bool isDark,
     required QuranAudioState audioState,
+    bool isLandscapeScrollable = false,
   }) {
     final bool useQcf = qcfPageFamily != null && qcfLines.isNotEmpty;
 
@@ -1248,19 +1322,25 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
 
     final slotHeight = (maxHeight * 10 / (totalFlex > 0 ? totalFlex : 150)).clamp(20.0, 84.0);
     // Bold, large QCF V4 (and UthmanicHafs Bold fallback) sizing across all 604 pages:
-    // keep text layout box strictly within slotHeight so FittedBox never compresses line width inward.
+    // in portrait, keep text layout box strictly within slotHeight; in landscape scrollable mode,
+    // scale cleanly by width with comfortable 1.5–1.7 line height so rows stay horizontal and legible.
     final isTablet = maxWidth >= 500;
     final sizeFactor = (widget.fontSize / 20.5).clamp(0.92, 1.15);
     final widthIdealSize = useQcf
         ? (maxWidth / 12.2).clamp(24.0, isTablet ? 38.0 : 34.0)
         : (maxWidth / 13.8).clamp(22.0, isTablet ? 35.0 : 27.5);
-    final qcfLineHeight = 1.38;
+    final qcfLineHeight = isLandscapeScrollable ? 1.52 : 1.38;
     final maxFontBySlotHeight = useQcf
         ? (slotHeight / 1.42).clamp(16.0, 36.0)
         : ((slotHeight - 1.0) / 1.64).clamp(15.0, 35.0);
-    final rawBaseFontSize = math
-        .min(widthIdealSize * sizeFactor, maxFontBySlotHeight)
-        .clamp(15.0, isTablet ? 36.0 : 34.0);
+    final landscapeIdealFont = useQcf
+        ? (maxWidth / 21.0).clamp(20.0, 30.0)
+        : (maxWidth / 23.0).clamp(18.0, 27.0);
+    final rawBaseFontSize = isLandscapeScrollable
+        ? (landscapeIdealFont * sizeFactor).clamp(17.0, 32.0)
+        : math
+            .min(widthIdealSize * sizeFactor, maxFontBySlotHeight)
+            .clamp(15.0, isTablet ? 36.0 : 34.0);
 
     // Measure every text line at rawBaseFontSize and apply a single uniform scale
     // across all 15 lines of the page so no single line shrinks inconsistently.
@@ -1322,6 +1402,10 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
     final pageScale = widestLine > maxWidth ? (maxWidth * 0.995 / widestLine) : 1.0;
     final baseFontSize = rawBaseFontSize * pageScale;
     final defaultColor = widget.palette.textColor;
+    final double landscapeSlotHeight = math.max(
+      36.0,
+      baseFontSize * (useQcf ? 1.58 : 1.72),
+    );
 
     Widget buildBasmalahWidget(double targetFontSize) {
       if (qcfBasmalahFamily != null) {
@@ -1357,7 +1441,9 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
     Widget buildSlot(int ln) {
       if (combinedSurahBasmalahAt.containsKey(ln)) {
         final info = combinedSurahBasmalahAt[ln]!;
-        final combinedSlotHeight = (maxHeight * flexForLine(ln) / totalFlex).clamp(36.0, 108.0);
+        final combinedSlotHeight = isLandscapeScrollable
+            ? (landscapeSlotHeight * flexForLine(ln) / 10.0)
+            : (maxHeight * flexForLine(ln) / totalFlex).clamp(36.0, 108.0);
         final bannerHeight = combinedSlotHeight * 0.52;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1388,9 +1474,11 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
 
       if (surahBannerAt.containsKey(ln)) {
         final info = surahBannerAt[ln]!;
-        final bannerHeight = isIntroPage
-            ? slotHeight
-            : (maxHeight * flexForLine(ln) / totalFlex).clamp(24.0, 84.0);
+        final bannerHeight = isLandscapeScrollable
+            ? (landscapeSlotHeight * flexForLine(ln) / 10.0)
+            : (isIntroPage
+                ? slotHeight
+                : (maxHeight * flexForLine(ln) / totalFlex).clamp(24.0, 84.0));
         return _buildCompactSurahBanner(
           info.surahName,
           info.surahNumber,
@@ -1632,7 +1720,7 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
       return SizedBox(
         width: double.infinity,
         child: FittedBox(
-          fit: BoxFit.fitWidth,
+          fit: BoxFit.scaleDown,
           alignment: Alignment.center,
           child: ConstrainedBox(
             constraints: BoxConstraints(minWidth: maxWidth),
@@ -1648,6 +1736,22 @@ class _MushafPageItemState extends ConsumerState<_MushafPageItem> {
             ),
           ),
         ),
+      );
+    }
+
+    if (isLandscapeScrollable) {
+      final linesToRender = isIntroPage ? activeLines : [for (int ln = 1; ln <= 15; ln++) ln];
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final ln in linesToRender)
+            SizedBox(
+              height: landscapeSlotHeight * (flexForLine(ln) / 10.0),
+              width: double.infinity,
+              child: buildSlot(ln),
+            ),
+        ],
       );
     }
 
