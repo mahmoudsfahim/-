@@ -891,19 +891,17 @@ class _DraggableMushafAudioOverlayState
         final viewPad = MediaQuery.viewPaddingOf(context);
         final topLimit = math.max(viewPad.top, 8.0) + 6.0;
         final bottomPad = math.max(viewPad.bottom, 8.0);
-        final leftSafe = math.max(viewPad.left, 8.0);
-        final rightSafe = math.max(viewPad.right, 8.0);
         final childW = _measuredSize?.width ??
-            math.min(screenW - leftSafe - rightSafe, widget.estimatedWidth);
+            math.min(screenW, widget.estimatedWidth);
         final childH = _measuredSize?.height ?? widget.estimatedHeight;
 
-        final minLeft = widget.alignEnd ? leftSafe : viewPad.left;
+        final minLeft = widget.alignEnd ? 8.0 : 0.0;
         final maxLeft = widget.alignEnd
-            ? math.max(minLeft, screenW - childW - rightSafe)
-            : math.max(minLeft, screenW - childW - viewPad.right);
+            ? math.max(minLeft, screenW - childW - 8.0)
+            : math.max(0.0, screenW - childW);
         final defaultLeft = widget.alignEnd
-            ? math.max(minLeft, screenW - childW - math.max(rightSafe, 12.0))
-            : math.max(minLeft, (screenW - childW) / 2.0);
+            ? math.max(minLeft, screenW - childW - 12.0)
+            : math.max(0.0, (screenW - childW) / 2.0);
 
         final bottomLimit = screenH - bottomPad - widget.bottomClearance;
         final maxTop = math.max(topLimit, bottomLimit - childH);
