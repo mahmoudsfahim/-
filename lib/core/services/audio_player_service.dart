@@ -76,6 +76,7 @@ class QuranAudioState {
   final String? errorMessage;
   final SavedListeningProgress? savedProgress;
   final AudioPlaybackScope playbackScope;
+  final bool autoAdvanceSurah;
 
   const QuranAudioState({
     this.isPlaying = false,
@@ -92,6 +93,7 @@ class QuranAudioState {
     this.errorMessage,
     this.savedProgress,
     this.playbackScope = AudioPlaybackScope.surahFromAyah,
+    this.autoAdvanceSurah = true,
   });
 
   QuranAudioState copyWith({
@@ -109,6 +111,7 @@ class QuranAudioState {
     String? errorMessage,
     SavedListeningProgress? savedProgress,
     AudioPlaybackScope? playbackScope,
+    bool? autoAdvanceSurah,
     bool clearError = false,
     bool clearCurrentAyah = false,
     bool clearSavedProgress = false,
@@ -128,6 +131,7 @@ class QuranAudioState {
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
       savedProgress: clearSavedProgress ? null : (savedProgress ?? this.savedProgress),
       playbackScope: playbackScope ?? this.playbackScope,
+      autoAdvanceSurah: autoAdvanceSurah ?? this.autoAdvanceSurah,
     );
   }
 }
@@ -151,12 +155,14 @@ class QuranAudioNotifier extends StateNotifier<QuranAudioState> {
   int _playGeneration = 0;
 
   static const String _savedListeningKey = 'last_listening_progress_v1';
+  static const String _autoAdvanceSurahKey = 'audio_auto_advance_surah_v1';
 
   QuranAudioNotifier(this._ref) : super(const QuranAudioState()) {
     _initAudioSession();
     _initPlayer();
     _loadSavedReciter();
     _loadSavedProgress();
+    _loadAutoAdvanceSurah();
     _ref.listen<QuranDataState>(quranDataProvider, (prev, next) {
       if (state.reciter == null && next.reciters.isNotEmpty) {
         _loadSavedReciter();
@@ -197,6 +203,37 @@ class QuranAudioNotifier extends StateNotifier<QuranAudioState> {
     } catch (e) {
       if (kDebugMode) print('Error saving listening progress: $e');
     }
+  }
+
+  Future<void> _loadAutoAdvanceSurah() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getBool(_autoAdvanceSurahKey);
+      if (saved != null && !_isDisposed) {
+        state = state.copyWith(autoAdvanceSurah: saved);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> setAutoAdvanceSurah(bool enabled) async {
+    if (!_isDisposed) {
+      state = state.copyWith(autoAdvanceSurah: enabled);
+    }
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_autoAdvanceSurahKey, enabled);
+    } catch (_) {}
+  }
+
+  Future<void> seekTo(Duration position) async {
+    if (_isDisposed) return;
+    final maxMs = state.duration.inMilliseconds;
+    final clampedMs = maxMs > 0 ? position.inMilliseconds.clamp(0, maxMs) : 0;
+    final target = Duration(milliseconds: clampedMs);
+    state = state.copyWith(position: target);
+    try {
+      await _player.seek(target);
+    } catch (_) {}
   }
 
   Future<void> clearSavedListeningProgress() async {
@@ -391,6 +428,10 @@ class QuranAudioNotifier extends StateNotifier<QuranAudioState> {
           .firstOrNull;
       if (surahInfo != null &&
           lastPlayedAyah.numberInSurah >= surahInfo.numberOfAyahs) {
+        if (state.autoAdvanceSurah && lastPlayedAyah.surahNumber < 114) {
+          await playFullSurah(lastPlayedAyah.surahNumber + 1);
+          return;
+        }
         unawaited(clearSavedListeningProgress());
       }
     }

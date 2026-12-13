@@ -18,8 +18,9 @@ class _FakeAudioNotifier extends StateNotifier<QuranAudioState>
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 
   void setMockAyah(Ayah? ayah, {bool playing = true}) {
-    state = QuranAudioState(
+    state = state.copyWith(
       currentAyah: ayah,
+      clearCurrentAyah: ayah == null,
       isPlaying: ayah != null && playing,
       isLoading: false,
     );
@@ -69,6 +70,16 @@ class _FakeAudioNotifier extends StateNotifier<QuranAudioState>
   @override
   Future<void> restartCurrentSurah() async {
     lastModeCalled = 'restartSurah:${state.currentAyah?.surahNumber}';
+  }
+
+  @override
+  Future<void> setAutoAdvanceSurah(bool enabled) async {
+    state = state.copyWith(autoAdvanceSurah: enabled);
+  }
+
+  @override
+  Future<void> seekTo(Duration position) async {
+    state = state.copyWith(position: position);
   }
 
   @override
@@ -510,6 +521,15 @@ void main() {
       await tester.tap(find.text('من البداية'));
       await tester.pumpAndSettle();
       expect(fakeAudio.lastModeCalled, 'restartSurah:1');
+
+      // 4. Mockup features: auto-advance toggle, resume chip, and interactive seek slider
+      expect(find.text('تتابع تلقائي'), findsOneWidget);
+      expect(find.text('استكمال من آخر توقف (آية 12)'), findsOneWidget);
+      expect(find.byType(Slider), findsOneWidget);
+      expect(fakeAudio.state.autoAdvanceSurah, isTrue);
+      await tester.tap(find.text('تتابع تلقائي'));
+      await tester.pumpAndSettle();
+      expect(fakeAudio.state.autoAdvanceSurah, isFalse);
     },
   );
 }

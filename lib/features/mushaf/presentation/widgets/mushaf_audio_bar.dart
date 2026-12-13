@@ -8,10 +8,9 @@ import '../../../../core/services/audio_player_service.dart' as audio show Repea
 import '../../../../core/theme/app_colors.dart';
 import '../../../settings/presentation/settings_screen.dart';
 import 'mushaf_wahy_widgets.dart';
-import 'surah_download_dialog.dart';
 
 /// State provider for controlling whether the Mushaf Audio Bar is expanded or compact.
-final mushafAudioExpandedProvider = StateProvider<bool>((ref) => false);
+final mushafAudioExpandedProvider = StateProvider<bool>((ref) => true);
 
 /// Session-persisted drag positions (null = default docked position) so the user
 /// can freely drag the audio player anywhere without covering ayahs.
@@ -22,18 +21,40 @@ class MushafAudioBar extends ConsumerWidget {
   final MushafPaperPalette? palette;
   final EdgeInsetsGeometry margin;
   final bool showDragHandle;
+  final bool compactOnly;
 
   const MushafAudioBar({
     super.key,
     this.palette,
     this.margin = const EdgeInsets.symmetric(horizontal: 12),
     this.showDragHandle = false,
+    this.compactOnly = false,
   });
+
+  String _formatDuration(Duration d) {
+    final totalSeconds = d.inSeconds.clamp(0, 359999);
+    final mins = (totalSeconds ~/ 60).toString().padLeft(2, '0');
+    final secs = (totalSeconds % 60).toString().padLeft(2, '0');
+    return '$mins:$secs';
+  }
+
+  String _nextSurahLabel(QuranDataState quranData, int currentSurahNumber) {
+    if (currentSurahNumber >= 114) {
+      return '(ختام المصحف الشريف)';
+    }
+    final nextSurah = quranData.surahs
+        .where((s) => s.number == currentSurahNumber + 1)
+        .firstOrNull;
+    if (nextSurah != null && nextSurah.name.isNotEmpty) {
+      return '(التالي: سورة ${nextSurah.name})';
+    }
+    return '(التالي: سورة ${currentSurahNumber + 1})';
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final audioState = ref.watch(quranAudioProvider);
-    final isExpanded = ref.watch(mushafAudioExpandedProvider);
+    final quranData = ref.watch(quranDataProvider);
     final audioNotifier = ref.read(quranAudioProvider.notifier);
     final isDark = palette?.isDark ?? (Theme.of(context).brightness == Brightness.dark);
 
@@ -43,436 +64,325 @@ class MushafAudioBar extends ConsumerWidget {
 
     final currentAyah = audioState.currentAyah!;
     final reciterName = audioState.reciter?.name ?? 'القارئ المعتمد';
-    final cardBg = palette?.surfaceBg ?? (isDark ? const Color(0xFF1B2B24) : Colors.white);
-    final cardBorder = palette?.surfaceBorder ?? AppColors.gold.withValues(alpha: 0.55);
+    final cardBg = palette?.surfaceBg ?? (isDark ? const Color(0xFF1B2723) : const Color(0xFFFAF9F5));
+    final cardBorder = palette?.surfaceBorder ?? AppColors.gold.withValues(alpha: 0.42);
 
-    return Center(
-      heightFactor: 1.0,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 600),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 250),
-          curve: Curves.easeInOut,
-          margin: margin,
-          padding: EdgeInsets.symmetric(
-            horizontal: 12,
-            vertical: isExpanded ? 10 : 6,
-          ),
-          decoration: BoxDecoration(
-            color: cardBg,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: cardBorder, width: 1.25),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: isDark ? 0.45 : 0.14),
-                blurRadius: 16,
-                offset: const Offset(0, 4),
-              ),
-            ],
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (showDragHandle)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 4),
-                  child: Container(
-                    width: 34,
-                    height: 3.5,
-                    decoration: BoxDecoration(
-                      color: (palette?.ornamentColor ?? AppColors.gold)
-                          .withValues(alpha: isDark ? 0.55 : 0.45),
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Center(
+        heightFactor: 1.0,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 600),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+            margin: margin,
+            padding: compactOnly
+                ? const EdgeInsets.symmetric(horizontal: 12, vertical: 7)
+                : const EdgeInsets.fromLTRB(14, 8, 14, 10),
+            decoration: BoxDecoration(
+              color: cardBg,
+              borderRadius: BorderRadius.circular(compactOnly ? 18 : 22),
+              border: Border.all(color: cardBorder, width: 1.1),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: isDark ? 0.50 : 0.14),
+                  blurRadius: 20,
+                  offset: const Offset(0, 6),
                 ),
-              isExpanded
-                  ? _buildExpandedControls(
-                      context,
-                      ref,
-                      audioState,
-                      audioNotifier,
-                      currentAyah,
-                      reciterName,
-                      isDark,
-                    )
-                  : _buildMiniPlayer(
-                      context,
-                      ref,
-                      audioState,
-                      audioNotifier,
-                      currentAyah,
-                      reciterName,
-                      isDark,
-                    ),
-            ],
+              ],
+            ),
+            child: compactOnly
+                ? _buildCompactBar(
+                    context: context,
+                    ref: ref,
+                    audioState: audioState,
+                    audioNotifier: audioNotifier,
+                    currentAyah: currentAyah,
+                    reciterName: reciterName,
+                    isDark: isDark,
+                  )
+                : _buildFullMockupCard(
+                    context: context,
+                    ref: ref,
+                    quranData: quranData,
+                    audioState: audioState,
+                    audioNotifier: audioNotifier,
+                    currentAyah: currentAyah,
+                    reciterName: reciterName,
+                    isDark: isDark,
+                  ),
           ),
         ),
       ),
     );
   }
 
-  String _scopeLabel(AudioPlaybackScope scope) {
-    switch (scope) {
-      case AudioPlaybackScope.singleAyah:
-        return 'هذه الآية فقط';
-      case AudioPlaybackScope.surahFromAyah:
-        return 'استكمال السورة';
-      case AudioPlaybackScope.fullSurah:
-        return 'السورة كاملة';
-      case AudioPlaybackScope.page:
-        return 'تلاوة الصفحة';
-    }
-  }
-
-  /// Subtle compact "من البداية" restart chip shown when playing past Ayah 1.
-  Widget _buildRestartSurahChip({
+  /// Pixel-accurate modern floating audio card matching the reference mockup:
+  /// - Centered gold drag handle
+  /// - Header: Reciter pill + Surah/Ayah & Next Surah + Auto-Advance toggle + Close (×)
+  /// - Action chips: "استكمال من آخر توقف (آية X)" + "من البداية" (when past Ayah 1)
+  /// - Interactive gold progress slider with elapsed (left) & remaining (right) times
+  /// - Main controls: Repeat (1x) • Prev • Emerald Circle Play/Pause • Next • Speed (1.0x)
+  Widget _buildFullMockupCard({
+    required BuildContext context,
+    required WidgetRef ref,
+    required QuranDataState quranData,
+    required QuranAudioState audioState,
     required QuranAudioNotifier audioNotifier,
+    required dynamic currentAyah,
+    required String reciterName,
     required bool isDark,
   }) {
-    final bg = AppColors.gold.withValues(alpha: isDark ? 0.16 : 0.12);
-    final border = AppColors.gold.withValues(alpha: 0.45);
-    final fg = palette?.accentColor ?? (isDark ? AppColors.goldLight : AppColors.deepEmerald);
-    return Material(
-      color: bg,
-      borderRadius: BorderRadius.circular(12),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: () {
-          HapticFeedback.lightImpact();
-          audioNotifier.restartCurrentSurah();
-        },
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: border, width: 0.8),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.replay_rounded, size: 12, color: fg),
-              const SizedBox(width: 3),
-              Text(
-                'من البداية',
-                style: TextStyle(
-                  fontFamily: 'Cairo',
-                  fontSize: 9.5,
-                  fontWeight: FontWeight.bold,
-                  color: fg,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+    final textColor = palette?.textColor ?? (isDark ? Colors.white : const Color(0xFF1A1F1C));
+    final subtleColor = palette?.subtleText ?? (isDark ? Colors.white60 : const Color(0xFF777E79));
+    final goldColor = const Color(0xFFD4AF37);
+    final goldPillBg = isDark ? const Color(0xFF2C281C) : const Color(0xFFF3EBD6);
+    final outlineBg = isDark ? const Color(0xFF1F2B26) : Colors.white;
+    final outlineBorder = isDark
+        ? Colors.white.withValues(alpha: 0.16)
+        : const Color(0xFFD9DDD9);
+    final emeraldBtnBg = isDark ? const Color(0xFF145A43) : const Color(0xFF0E3D2E);
 
-  /// Compact Mini Player (نحيف ومضغوط للقراءة دون حجب المصحف)
-  Widget _buildMiniPlayer(
-    BuildContext context,
-    WidgetRef ref,
-    QuranAudioState audioState,
-    QuranAudioNotifier audioNotifier,
-    dynamic currentAyah,
-    String reciterName,
-    bool isDark,
-  ) {
-    return Row(
-      children: [
-        // Reciter name & Ayah details (wide layout ensuring full reciter name visibility without truncation)
-        Expanded(
-          child: InkWell(
-            onTap: () => _showReciterSheet(context, ref),
-            borderRadius: BorderRadius.circular(10),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(Icons.person, size: 14, color: AppColors.gold),
-                      const SizedBox(width: 4),
-                      Flexible(
-                        child: Text(
-                          reciterName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontFamily: 'Cairo',
-                            fontSize: 12,
-                            fontWeight: FontWeight.bold,
-                            color: AppColors.gold,
-                          ),
-                        ),
-                      ),
-                      const Icon(Icons.arrow_drop_down, size: 16, color: AppColors.gold),
-                    ],
-                  ),
-                  Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          'سورة ${currentAyah.surahName} • آية ${currentAyah.numberInSurah}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontFamily: 'Cairo',
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w600,
-                            color: palette?.textColor ?? (isDark ? Colors.white70 : Colors.black87),
-                          ),
-                        ),
-                      ),
-                      if (currentAyah.numberInSurah > 1) ...[
-                        const SizedBox(width: 6),
-                        _buildRestartSurahChip(
-                          audioNotifier: audioNotifier,
-                          isDark: isDark,
-                        ),
-                      ],
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(width: 6),
+    final saved = audioState.savedProgress;
+    final showRestartChip = currentAyah.numberInSurah > 1;
+    final nextSurahText = _nextSurahLabel(quranData, currentAyah.surahNumber as int);
 
-        // Play/Pause button with spinner
-        audioState.isLoading
-            ? const SizedBox(
-                width: 32,
-                height: 32,
-                child: Padding(
-                  padding: EdgeInsets.all(6.0),
-                  child: CircularProgressIndicator(strokeWidth: 2.5, color: AppColors.gold),
-                ),
-              )
-            : IconButton(
-                iconSize: 28,
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                color: audioState.errorMessage != null
-                    ? AppColors.errorRed
-                    : (palette?.accentColor ?? AppColors.adaptiveHeading(isDark)),
-                icon: Icon(
-                  audioState.errorMessage != null
-                      ? Icons.refresh
-                      : (audioState.isPlaying ? Icons.pause_circle_filled : Icons.play_circle_fill),
-                ),
-                tooltip: audioState.errorMessage ?? (audioState.isPlaying ? 'إيقاف مؤقت' : 'تشغيل'),
-                onPressed: () {
-                  if (audioState.errorMessage != null) {
-                    audioNotifier.playAyah(currentAyah);
-                  } else {
-                    audioNotifier.togglePlayPause();
-                  }
-                },
-              ),
+    final durationMs = audioState.duration.inMilliseconds;
+    final posMs = audioState.position.inMilliseconds.clamp(0, durationMs > 0 ? durationMs : 0);
+    final remaining = Duration(milliseconds: math.max(0, durationMs - posMs));
+    final sliderMax = durationMs > 0 ? durationMs.toDouble() : 1.0;
+    final sliderVal = durationMs > 0 ? posMs.toDouble().clamp(0.0, sliderMax) : 0.0;
 
-        const SizedBox(width: 4),
-
-        // Playback Modes Sheet Button (4 modes)
-        IconButton(
-          icon: const Icon(Icons.playlist_play_rounded, size: 22, color: AppColors.gold),
-          padding: EdgeInsets.zero,
-          constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-          tooltip: 'خيارات الاستماع والتلاوة',
-          onPressed: () {
-            showQuranPlaybackModesSheet(
-              context,
-              targetAyah: currentAyah,
-              palette: palette,
-            );
-          },
-        ),
-
-        const SizedBox(width: 2),
-
-        // Expand Button (arrow up)
-        IconButton(
-          icon: const Icon(Icons.keyboard_arrow_up, size: 22, color: AppColors.gold),
-          padding: EdgeInsets.zero,
-          constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-          tooltip: 'توسيع عناصر التحكم',
-          onPressed: () {
-            ref.read(mushafAudioExpandedProvider.notifier).state = true;
-          },
-        ),
-
-        const SizedBox(width: 2),
-
-        // Close Button (X) to dismiss completely
-        IconButton(
-          icon: Icon(Icons.close_rounded, size: 18, color: palette?.subtleText ?? (isDark ? Colors.white70 : Colors.black54)),
-          padding: EdgeInsets.zero,
-          constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-          tooltip: 'إغلاق المشغل',
-          onPressed: () => audioNotifier.stop(),
-        ),
-      ],
-    );
-  }
-
-  /// Full Expanded Controls Mode
-  Widget _buildExpandedControls(
-    BuildContext context,
-    WidgetRef ref,
-    QuranAudioState audioState,
-    QuranAudioNotifier audioNotifier,
-    dynamic currentAyah,
-    String reciterName,
-    bool isDark,
-  ) {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        // Top Row: Reciter & Ayah details + Download + Minimize + Close
+        // Top centered gold drag handle pill
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Container(
+            width: 36,
+            height: 4,
+            decoration: BoxDecoration(
+              color: goldColor.withValues(alpha: isDark ? 0.65 : 0.55),
+              borderRadius: BorderRadius.circular(3),
+            ),
+          ),
+        ),
+
+        // Row 1: Reciter Pill | Surah & Next Surah | Auto-Advance Switch | Close (×)
         Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            // Reciter picker button
-            Flexible(
-              flex: 4,
+            // Reciter selector compact gold pill (👤 ▾)
+            Tooltip(
+              message: reciterName,
+              child: Material(
+                color: goldPillBg,
+                borderRadius: BorderRadius.circular(11),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(11),
+                  onTap: () => _showReciterSheet(context, ref),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.person, size: 16, color: goldColor),
+                        Icon(Icons.arrow_drop_down, size: 16, color: goldColor),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 9),
+
+            // Surah • Ayah + (التالي: سورة ...)
+            Expanded(
               child: InkWell(
-                onTap: () => _showReciterSheet(context, ref),
                 borderRadius: BorderRadius.circular(8),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: AppColors.gold.withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(Icons.person, size: 14, color: AppColors.gold),
-                      const SizedBox(width: 4),
-                      Flexible(
-                        child: Text(
-                          reciterName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontFamily: 'Cairo',
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                            color: AppColors.gold,
-                          ),
-                        ),
+                onTap: () => _showReciterSheet(context, ref),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'سورة ${currentAyah.surahName} • آية ${currentAyah.numberInSurah}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: 'Cairo',
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.bold,
+                        color: textColor,
+                        height: 1.2,
                       ),
-                      const Icon(Icons.arrow_drop_down, size: 16, color: AppColors.gold),
-                    ],
-                  ),
+                    ),
+                    Text(
+                      nextSurahText,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: 'Cairo',
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w500,
+                        color: subtleColor,
+                        height: 1.25,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
             const SizedBox(width: 6),
 
-            // Surah & Ayah
-            Flexible(
-              flex: 5,
-              child: Text(
-                'سورة ${currentAyah.surahName} • آية ${currentAyah.numberInSurah}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontFamily: 'Cairo',
-                  fontSize: 12,
-                  fontWeight: FontWeight.bold,
-                  color: palette?.textColor ?? (isDark ? Colors.white : Colors.black87),
-                ),
+            // Auto-advance Surah toggle (تتابع تلقائي / السورة التالية)
+            InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: () {
+                HapticFeedback.selectionClick();
+                audioNotifier.setAutoAdvanceSurah(!audioState.autoAdvanceSurah);
+              },
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _GoldTogglePill(
+                    value: audioState.autoAdvanceSurah,
+                    isDark: isDark,
+                  ),
+                  const SizedBox(width: 6),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'تتابع تلقائي',
+                        style: TextStyle(
+                          fontFamily: 'Cairo',
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                          color: textColor,
+                          height: 1.15,
+                        ),
+                      ),
+                      Text(
+                        '(السورة التالية)',
+                        style: TextStyle(
+                          fontFamily: 'Cairo',
+                          fontSize: 9.2,
+                          color: subtleColor,
+                          height: 1.15,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ),
-            const SizedBox(width: 4),
+            const SizedBox(width: 6),
 
-            // Playback Modes button (4 modes)
-            IconButton(
-              icon: const Icon(Icons.playlist_play_rounded, size: 21, color: AppColors.gold),
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-              tooltip: 'خيارات الاستماع والتلاوة',
-              onPressed: () {
-                showQuranPlaybackModesSheet(
-                  context,
-                  targetAyah: currentAyah,
-                  palette: palette,
-                );
-              },
-            ),
-            const SizedBox(width: 2),
-
-            // Download for offline button
-            IconButton(
-              icon: const Icon(Icons.download_for_offline_outlined, size: 20, color: AppColors.gold),
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-              tooltip: 'تحميل السورة بدون إنترنت',
-              onPressed: () {
-                showDialog(
-                  context: context,
-                  useRootNavigator: true,
-                  barrierColor: Colors.black.withValues(alpha: 0.65),
-                  builder: (ctx) => SurahDownloadDialog(
-                    surahNumber: currentAyah.surahNumber,
-                    surahName: currentAyah.surahName,
-                  ),
-                );
-              },
-            ),
-
-            const SizedBox(width: 4),
-
-            // Minimize button (arrow down)
-            IconButton(
-              icon: const Icon(Icons.keyboard_arrow_down, size: 22, color: AppColors.gold),
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-              tooltip: 'تصغير المشغل',
-              onPressed: () {
-                ref.read(mushafAudioExpandedProvider.notifier).state = false;
-              },
-            ),
-
-            const SizedBox(width: 2),
-
-            // Close button (X)
-            IconButton(
-              icon: Icon(Icons.close_rounded, size: 18, color: palette?.subtleText ?? (isDark ? Colors.white70 : Colors.black54)),
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-              tooltip: 'إغلاق المشغل',
-              onPressed: () => audioNotifier.stop(),
+            // Close (×) button
+            InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: () => audioNotifier.stop(),
+              child: Padding(
+                padding: const EdgeInsets.all(4),
+                child: Icon(Icons.close_rounded, size: 20, color: subtleColor),
+              ),
             ),
           ],
         ),
-        if (currentAyah.numberInSurah > 1) ...[
-          const SizedBox(height: 4),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
+
+        // Row 2: Quick Chips ("استكمال من آخر توقف (آية X)" + "من البداية")
+        if (saved != null || showRestartChip) ...[
+          const SizedBox(height: 9),
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 8,
+            runSpacing: 6,
             children: [
-              Text(
-                _scopeLabel(audioState.playbackScope),
-                style: TextStyle(
-                  fontFamily: 'Cairo',
-                  fontSize: 10,
-                  color: palette?.subtleText ?? (isDark ? Colors.white60 : Colors.black54),
+              if (saved != null)
+                Material(
+                  color: goldPillBg,
+                  borderRadius: BorderRadius.circular(12),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: () {
+                      HapticFeedback.lightImpact();
+                      audioNotifier.resumeLastListening();
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: goldColor.withValues(alpha: isDark ? 0.45 : 0.35),
+                          width: 0.9,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.timer_outlined,
+                            size: 14,
+                            color: isDark ? AppColors.goldLight : const Color(0xFF9C7622),
+                          ),
+                          const SizedBox(width: 5),
+                          Text(
+                            'استكمال من آخر توقف (آية ${saved.ayahInSurah})',
+                            style: TextStyle(
+                              fontFamily: 'Cairo',
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                              color: isDark ? AppColors.goldLight : const Color(0xFF3A311F),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              _buildRestartSurahChip(
-                audioNotifier: audioNotifier,
-                isDark: isDark,
-              ),
+              if (showRestartChip)
+                Material(
+                  color: outlineBg,
+                  borderRadius: BorderRadius.circular(12),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: () {
+                      HapticFeedback.lightImpact();
+                      audioNotifier.restartCurrentSurah();
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: outlineBorder, width: 1.0),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.replay_rounded, size: 14, color: subtleColor),
+                          const SizedBox(width: 5),
+                          Text(
+                            'من البداية',
+                            style: TextStyle(
+                              fontFamily: 'Cairo',
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                              color: textColor,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
             ],
           ),
         ],
+
         // Error notice if audio failed (e.g. offline and not cached)
         if (audioState.errorMessage != null) ...[
           const SizedBox(height: 6),
@@ -480,7 +390,7 @@ class MushafAudioBar extends ConsumerWidget {
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             decoration: BoxDecoration(
               color: Colors.red.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(10),
               border: Border.all(color: Colors.red.withValues(alpha: 0.35)),
             ),
             child: Row(
@@ -500,66 +410,229 @@ class MushafAudioBar extends ConsumerWidget {
           ),
         ],
 
-        // Progress indicator when duration > 0
-        if (audioState.duration.inMilliseconds > 0) ...[
-          const SizedBox(height: 6),
-          LinearProgressIndicator(
-            value: (audioState.position.inMilliseconds / audioState.duration.inMilliseconds).clamp(0.0, 1.0),
-            minHeight: 3,
-            backgroundColor: AppColors.gold.withValues(alpha: 0.2),
-            valueColor: const AlwaysStoppedAnimation<Color>(AppColors.gold),
-            borderRadius: BorderRadius.circular(2),
+        // Row 3: Interactive Gold Progress Slider (Elapsed on Left, Remaining on Right)
+        const SizedBox(height: 4),
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: Row(
+            children: [
+              SizedBox(
+                width: 38,
+                child: Text(
+                  _formatDuration(Duration(milliseconds: posMs)),
+                  textAlign: TextAlign.start,
+                  style: TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w600,
+                    color: subtleColor,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+              Expanded(
+                child: SliderTheme(
+                  data: SliderTheme.of(context).copyWith(
+                    trackHeight: 3.2,
+                    activeTrackColor: goldColor,
+                    inactiveTrackColor: isDark
+                        ? Colors.white.withValues(alpha: 0.15)
+                        : const Color(0xFFDCDFD9),
+                    thumbColor: goldColor,
+                    overlayColor: goldColor.withValues(alpha: 0.22),
+                    thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7.0),
+                    overlayShape: const RoundSliderOverlayShape(overlayRadius: 14.0),
+                  ),
+                  child: Slider(
+                    value: sliderVal,
+                    min: 0.0,
+                    max: sliderMax,
+                    onChanged: durationMs > 0
+                        ? (val) => audioNotifier.seekTo(Duration(milliseconds: val.round()))
+                        : null,
+                  ),
+                ),
+              ),
+              SizedBox(
+                width: 44,
+                child: Text(
+                  '-${_formatDuration(remaining)}',
+                  textAlign: TextAlign.end,
+                  style: TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w600,
+                    color: subtleColor,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+            ],
           ),
-        ],
-        const SizedBox(height: 6),
+        ),
 
-        // Controls Row
+        // Row 4: Main Playback Controls (Repeat • Prev • Emerald Circle Play/Pause • Next • Speed)
         Row(
-          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            // Repeat Mode Button
-            _buildRepeatButton(audioState.repeatMode, audioNotifier),
+            // Far Right (RTL start): Repeat (1x 🔁)
+            _buildRepeatButton(audioState.repeatMode, audioNotifier, textColor),
 
-            // Previous Ayah Button
+            // Previous Ayah
             IconButton(
-              icon: Icon(Icons.skip_next_rounded, size: 24, color: palette?.textColor ?? (isDark ? Colors.white : Colors.black87)),
+              icon: Icon(Icons.skip_next_rounded, size: 26, color: textColor),
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 38, minHeight: 38),
               tooltip: 'الآية السابقة',
               onPressed: () => audioNotifier.previousAyah(),
             ),
 
-            // Play / Pause Button with Spinner
-            audioState.isLoading
-                ? const SizedBox(
-                    width: 44,
-                    height: 44,
-                    child: Padding(
-                      padding: EdgeInsets.all(8.0),
-                      child: CircularProgressIndicator(strokeWidth: 3, color: AppColors.gold),
-                    ),
-                  )
-                : IconButton(
-                    iconSize: 38,
-                    color: (palette?.accentColor ?? AppColors.adaptiveHeading(isDark)),
-                    icon: Icon(audioState.isPlaying ? Icons.pause_circle_filled : Icons.play_circle_fill),
-                    onPressed: () => audioNotifier.togglePlayPause(),
+            // Center: Prominent Dark Emerald Circle Play/Pause Button
+            Material(
+              color: audioState.errorMessage != null ? AppColors.errorRed : emeraldBtnBg,
+              shape: const CircleBorder(),
+              elevation: 4,
+              shadowColor: emeraldBtnBg.withValues(alpha: 0.4),
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                onTap: audioState.isLoading
+                    ? null
+                    : () {
+                        HapticFeedback.lightImpact();
+                        if (audioState.errorMessage != null) {
+                          audioNotifier.playAyah(currentAyah);
+                        } else {
+                          audioNotifier.togglePlayPause();
+                        }
+                      },
+                child: SizedBox(
+                  width: 46,
+                  height: 46,
+                  child: Center(
+                    child: audioState.isLoading
+                        ? const SizedBox(
+                            width: 22,
+                            height: 22,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2.5,
+                              color: AppColors.goldLight,
+                            ),
+                          )
+                        : Icon(
+                            audioState.errorMessage != null
+                                ? Icons.refresh_rounded
+                                : (audioState.isPlaying
+                                    ? Icons.pause_rounded
+                                    : Icons.play_arrow_rounded),
+                            size: 27,
+                            color: Colors.white,
+                          ),
                   ),
+                ),
+              ),
+            ),
 
-            // Next Ayah Button
+            // Next Ayah
             IconButton(
-              icon: Icon(Icons.skip_previous_rounded, size: 24, color: palette?.textColor ?? (isDark ? Colors.white : Colors.black87)),
+              icon: Icon(Icons.skip_previous_rounded, size: 26, color: textColor),
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 38, minHeight: 38),
               tooltip: 'الآية التالية',
               onPressed: () => audioNotifier.nextAyah(),
             ),
 
-            // Speed Button
-            _buildSpeedButton(audioState.speed, audioNotifier),
+            // Far Left (RTL end): Speed (1.0x)
+            _buildSpeedButton(audioState.speed, audioNotifier, textColor),
           ],
         ),
       ],
     );
   }
 
-  Widget _buildRepeatButton(audio.RepeatMode mode, QuranAudioNotifier notifier) {
+  /// Slim 1-row bar used on non-Mushaf tabs (Practice / Tajweed / Progress)
+  Widget _buildCompactBar({
+    required BuildContext context,
+    required WidgetRef ref,
+    required QuranAudioState audioState,
+    required QuranAudioNotifier audioNotifier,
+    required dynamic currentAyah,
+    required String reciterName,
+    required bool isDark,
+  }) {
+    final textColor = palette?.textColor ?? (isDark ? Colors.white : const Color(0xFF1A1F1C));
+    final subtleColor = palette?.subtleText ?? (isDark ? Colors.white60 : const Color(0xFF777E79));
+    final emeraldBtnBg = isDark ? const Color(0xFF145A43) : const Color(0xFF0E3D2E);
+
+    return Row(
+      children: [
+        Expanded(
+          child: InkWell(
+            onTap: () => _showReciterSheet(context, ref),
+            borderRadius: BorderRadius.circular(10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  reciterName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.gold,
+                  ),
+                ),
+                Text(
+                  'سورة ${currentAyah.surahName} • آية ${currentAyah.numberInSurah}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: textColor,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Material(
+          color: emeraldBtnBg,
+          shape: const CircleBorder(),
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: () => audioNotifier.togglePlayPause(),
+            child: SizedBox(
+              width: 34,
+              height: 34,
+              child: Icon(
+                audioState.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                size: 20,
+                color: Colors.white,
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 4),
+        IconButton(
+          icon: Icon(Icons.close_rounded, size: 19, color: subtleColor),
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+          onPressed: () => audioNotifier.stop(),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildRepeatButton(
+    audio.RepeatMode mode,
+    QuranAudioNotifier notifier,
+    Color textColor,
+  ) {
     String label;
     audio.RepeatMode nextMode;
     switch (mode) {
@@ -591,26 +664,42 @@ class MushafAudioBar extends ConsumerWidget {
 
     return TextButton(
       style: TextButton.styleFrom(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        minimumSize: Size.zero,
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+        minimumSize: const Size(44, 34),
+        foregroundColor: textColor,
       ),
-      onPressed: () => notifier.setRepeatMode(nextMode),
+      onPressed: () {
+        HapticFeedback.selectionClick();
+        notifier.setRepeatMode(nextMode);
+      },
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.repeat, size: 16),
-          const SizedBox(width: 2),
-          Text(label, style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold, fontSize: 11)),
+          Icon(Icons.repeat_rounded, size: 17, color: textColor),
+          const SizedBox(width: 3),
+          Text(
+            label,
+            style: TextStyle(
+              fontFamily: 'Cairo',
+              fontWeight: FontWeight.bold,
+              fontSize: 12,
+              color: textColor,
+            ),
+          ),
         ],
       ),
     );
   }
 
-  Widget _buildSpeedButton(double speed, QuranAudioNotifier notifier) {
+  Widget _buildSpeedButton(
+    double speed,
+    QuranAudioNotifier notifier,
+    Color textColor,
+  ) {
     double nextSpeed;
     if (speed == 1.0) {
       nextSpeed = 1.25;
-      } else if (speed == 1.25) {
+    } else if (speed == 1.25) {
       nextSpeed = 1.5;
     } else if (speed == 1.5) {
       nextSpeed = 0.75;
@@ -620,14 +709,25 @@ class MushafAudioBar extends ConsumerWidget {
 
     return TextButton(
       style: TextButton.styleFrom(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        minimumSize: Size.zero,
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+        minimumSize: const Size(44, 34),
+        foregroundColor: textColor,
       ),
-      onPressed: () => notifier.setSpeed(nextSpeed),
-      child: Text('${speed}x', style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold, fontSize: 11)),
+      onPressed: () {
+        HapticFeedback.selectionClick();
+        notifier.setSpeed(nextSpeed);
+      },
+      child: Text(
+        '${speed}x',
+        style: TextStyle(
+          fontFamily: 'Cairo',
+          fontWeight: FontWeight.bold,
+          fontSize: 12,
+          color: textColor,
+        ),
+      ),
     );
   }
-
   void _showReciterSheet(BuildContext context, WidgetRef ref) {
     final quranData = ref.read(quranDataProvider);
     final audioNotifier = ref.read(quranAudioProvider.notifier);
@@ -851,6 +951,51 @@ class _DraggableMushafAudioOverlayState
           ],
         );
       },
+    );
+  }
+}
+
+
+class _GoldTogglePill extends StatelessWidget {
+  final bool value;
+  final bool isDark;
+
+  const _GoldTogglePill({
+    required this.value,
+    required this.isDark,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final activeTrack = const Color(0xFFD4AF37);
+    final inactiveTrack =
+        isDark ? Colors.white.withValues(alpha: 0.22) : const Color(0xFFD3D7D3);
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 180),
+      curve: Curves.easeOutCubic,
+      width: 38,
+      height: 22,
+      padding: const EdgeInsets.all(2.5),
+      decoration: BoxDecoration(
+        color: value ? activeTrack : inactiveTrack,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: AnimatedAlign(
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOutCubic,
+        alignment: value ? Alignment.centerLeft : Alignment.centerRight,
+        child: Container(
+          width: 17,
+          height: 17,
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            shape: BoxShape.circle,
+            boxShadow: [
+              BoxShadow(color: Colors.black26, blurRadius: 3, offset: Offset(0, 1)),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

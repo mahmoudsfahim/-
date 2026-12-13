@@ -228,11 +228,11 @@ class MainScaffold extends ConsumerWidget {
                     Positioned.fill(
                       child: DraggableMushafAudioOverlay(
                         offsetProvider: mushafAudioOffsetProvider,
-                        bottomClearance: 72.3,
+                        bottomClearance: 78.0,
                         alignEnd: false,
                         allowHorizontalDrag: false,
                         estimatedWidth: 600,
-                        estimatedHeight: 68,
+                        estimatedHeight: 196,
                         child: MushafAudioBar(
                           palette: mushafPalette,
                           margin: const EdgeInsets.symmetric(horizontal: 12),
@@ -305,6 +305,7 @@ class MainScaffold extends ConsumerWidget {
                       if (showNonMushafMiniPlayer) ...[
                         const MushafAudioBar(
                           margin: EdgeInsets.symmetric(horizontal: 12),
+                          compactOnly: true,
                         ),
                         const SizedBox(height: 8),
                       ],
