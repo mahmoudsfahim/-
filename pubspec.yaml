@@ -19,6 +19,7 @@ dependencies:
 
   # Networking & Caching
   dio: ^5.8.0+1
+  crypto: ^3.0.8
 
   # Audio Playback & Background Service
   just_audio: ^0.9.46

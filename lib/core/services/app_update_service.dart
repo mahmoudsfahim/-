@@ -1,12 +1,15 @@
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import 'package:permission_handler/permission_handler.dart';
 
 enum UpdateCheckStatus {
   updateAvailable,
@@ -33,6 +36,7 @@ class AppUpdateInfo {
   final String apkDownloadUrl;
   final String apkFileName;
   final int? apkSizeBytes;
+  final String? apkDigest;
   final String releaseUrl;
 
   const AppUpdateInfo({
@@ -44,6 +48,7 @@ class AppUpdateInfo {
     required this.apkFileName,
     required this.releaseUrl,
     this.apkSizeBytes,
+    this.apkDigest,
   });
 
   String? get formattedSize {
@@ -71,11 +76,13 @@ class AppUpdateCheckResult {
 class ApkInstallOutcome {
   final bool openedInstaller;
   final bool permissionDenied;
+  final bool needsDownload;
   final String? message;
 
   const ApkInstallOutcome({
     required this.openedInstaller,
     this.permissionDenied = false,
+    this.needsDownload = false,
     this.message,
   });
 }
@@ -98,6 +105,8 @@ class AppUpdateService {
   final PackageVersionLoader _loadCurrentVersion;
   final TempDirProvider _getDirectory;
   final ApkOpener _openApkFile;
+  final Future<bool> Function() _requestInstallPermission;
+  final Future<int?> Function() _loadBuildNumber;
 
   String? _dismissedTagThisSession;
 
@@ -106,6 +115,8 @@ class AppUpdateService {
     PackageVersionLoader? loadCurrentVersion,
     TempDirProvider? getDirectory,
     ApkOpener? openApkFile,
+    Future<bool> Function()? requestInstallPermission,
+    Future<int?> Function()? loadBuildNumber,
   })  : _dio = dio ??
             Dio(
               BaseOptions(
@@ -120,7 +131,21 @@ class AppUpdateService {
             ),
         _loadCurrentVersion = loadCurrentVersion ?? _defaultLoadCurrentVersion,
         _getDirectory = getDirectory ?? _defaultGetDirectory,
-        _openApkFile = openApkFile ?? _defaultOpenApk;
+        _openApkFile = openApkFile ?? _defaultOpenApk,
+        _requestInstallPermission = requestInstallPermission ?? _defaultPermission,
+        _loadBuildNumber = loadBuildNumber ?? _defaultBuildNumber;
+
+  static Future<bool> _defaultPermission() async {
+    if (!Platform.isAndroid) return true;
+    final permission = Permission.requestInstallPackages;
+    if (await permission.isGranted) return true;
+    return (await permission.request()).isGranted;
+  }
+
+  static Future<int?> _defaultBuildNumber() async {
+    if (!Platform.isAndroid) return null;
+    return int.tryParse((await PackageInfo.fromPlatform()).buildNumber);
+  }
 
   static Future<String> _defaultLoadCurrentVersion() async {
     final info = await PackageInfo.fromPlatform();
@@ -135,7 +160,21 @@ class AppUpdateService {
     }
   }
 
-  static Future<OpenResult> _defaultOpenApk(String filePath) {
+  static Future<OpenResult> _defaultOpenApk(String filePath) async {
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      try {
+        const channel = MethodChannel('com.jood.quran/update');
+        final opened = await channel.invokeMethod<bool>(
+          'openInstaller',
+          {'path': filePath},
+        );
+        if (opened == true) return OpenResult(type: ResultType.done);
+      } on PlatformException {
+        // Some Android builds require the plugin's separate task and provider.
+      } on MissingPluginException {
+        // Older engines can still use the registered open_filex plugin.
+      }
+    }
     return OpenFilex.open(
       filePath,
       type: 'application/vnd.android.package-archive',
@@ -264,8 +303,17 @@ class AppUpdateService {
         : trimmed;
   }
 
-  static Map<String, dynamic>? selectApkAsset(List<dynamic> assets) {
-    Map<String, dynamic>? fallbackApk;
+  // Flutter adds 1000 (ARM) or 2000 (ARM64) to split APK version codes.
+  // Switching to the universal APK would look like a downgrade to Android.
+  static Map<String, dynamic>? selectApkAsset(
+    List<dynamic> assets, {
+    int? buildNumber,
+  }) {
+    final expected = switch ((buildNumber ?? 0) ~/ 1000) {
+      1 => 'app-armeabi-v7a-release.apk',
+      2 => 'app-arm64-v8a-release.apk',
+      _ => 'app-release.apk',
+    };
     for (final item in assets) {
       if (item is! Map) continue;
       final asset = Map<String, dynamic>.from(item);
@@ -274,12 +322,11 @@ class AppUpdateService {
       if (!name.toLowerCase().endsWith('.apk') || downloadUrl.isEmpty) {
         continue;
       }
-      if (name.toLowerCase() == 'app-release.apk') {
+      if (name.toLowerCase() == expected) {
         return asset;
       }
-      fallbackApk ??= asset;
     }
-    return fallbackApk;
+    return null;
   }
 
   Future<String> getInstalledVersion() async {
@@ -339,12 +386,15 @@ class AppUpdateService {
       }
 
       final assets = data['assets'] is List ? data['assets'] as List : const [];
-      final apkAsset = selectApkAsset(assets);
+      final apkAsset = selectApkAsset(
+        assets,
+        buildNumber: await _loadBuildNumber(),
+      );
       if (apkAsset == null) {
         return AppUpdateCheckResult(
           status: UpdateCheckStatus.noApkAsset,
           currentVersion: currentVersion,
-          errorMessage: 'لم يتم إرفاق ملف APK في هذا الإصدار بعد',
+          errorMessage: 'ملف التحديث المناسب لنسختك غير متاح بعد. حاول لاحقًا.',
         );
       }
 
@@ -367,6 +417,7 @@ class AppUpdateService {
           apkDownloadUrl: apkUrl,
           apkFileName: apkName.isEmpty ? 'app-release.apk' : apkName,
           apkSizeBytes: sizeBytes,
+          apkDigest: apkAsset['digest']?.toString(),
           releaseUrl: (data['html_url'] ?? '').toString().trim(),
         ),
       );
@@ -421,31 +472,68 @@ class AppUpdateService {
 
     final fallbackTotal = updateInfo.apkSizeBytes ?? 0;
 
-    await _dio.download(
-      updateInfo.apkDownloadUrl,
-      savePath,
-      cancelToken: cancelToken,
-      deleteOnError: true,
-      options: Options(
-        followRedirects: true,
-        maxRedirects: 8,
-        headers: const {'Accept': 'application/octet-stream'},
-      ),
-      onReceiveProgress: (received, total) {
-        final effectiveTotal = total > 0 ? total : fallbackTotal;
-        final ratio = effectiveTotal > 0
-            ? (received / effectiveTotal).clamp(0.0, 1.0)
-            : 0.0;
-        onProgress(ratio, received, effectiveTotal);
-      },
-    );
-
-    return savePath;
+    final partial = File('$savePath.part');
+    try {
+      await _dio.download(
+        updateInfo.apkDownloadUrl,
+        partial.path,
+        cancelToken: cancelToken,
+        deleteOnError: true,
+        options: Options(
+          followRedirects: true,
+          maxRedirects: 8,
+          headers: const {'Accept': 'application/octet-stream'},
+        ),
+        onReceiveProgress: (received, total) {
+          final expected = fallbackTotal > 0 ? fallbackTotal : total;
+          // Only signal completion once the file is closed and verified.
+          final ratio = expected > 0
+              ? (received / expected).clamp(0.0, 0.99)
+              : 0.0;
+          onProgress(ratio, received, expected);
+        },
+      );
+      final bytes = await partial.length();
+      if (bytes < 4 || (fallbackTotal > 0 && bytes != fallbackTotal)) {
+        throw const FormatException('Incomplete APK');
+      }
+      final header = await partial.openRead(0, 4).expand((b) => b).toList();
+      if (!listEquals(header, const [0x50, 0x4b, 0x03, 0x04])) {
+        throw const FormatException('Expected an APK');
+      }
+      final digest = updateInfo.apkDigest;
+      if (digest != null && digest.startsWith('sha256:')) {
+        final hash = await sha256.bind(partial.openRead()).first;
+        if ('sha256:$hash' != digest) {
+          throw const FormatException('APK checksum mismatch');
+        }
+      }
+      if (cancelToken?.isCancelled == true) throw cancelToken!.cancelError!;
+      await partial.rename(savePath);
+      onProgress(1, bytes, bytes);
+      return savePath;
+    } finally {
+      try {
+        if (await partial.exists()) await partial.delete();
+      } on FileSystemException {
+        // Preserve the original download or validation error.
+      }
+    }
   }
 
   /// فتح ملف APK المُنزّل لتشغيل مثبّت أندرويد مباشرة فوق النسخة الحالية.
   Future<ApkInstallOutcome> installApk(String filePath) async {
-    final result = await _openApkFile(filePath);
+    if (!await File(filePath).exists()) {
+      return const ApkInstallOutcome(
+        openedInstaller: false,
+        needsDownload: true,
+        message: 'ملف التحديث لم يعد موجودًا. أعد تنزيله.',
+      );
+    }
+    final allowed = await _requestInstallPermission();
+    final result = allowed
+        ? await _openApkFile(filePath)
+        : OpenResult(type: ResultType.permissionDenied);
     switch (result.type) {
       case ResultType.done:
         return const ApkInstallOutcome(openedInstaller: true);
@@ -459,15 +547,14 @@ class AppUpdateService {
       case ResultType.fileNotFound:
         return const ApkInstallOutcome(
           openedInstaller: false,
+          needsDownload: true,
           message: 'لم يتم العثور على ملف التحديث المحمّل.',
         );
       case ResultType.noAppToOpen:
       case ResultType.error:
-        return ApkInstallOutcome(
+        return const ApkInstallOutcome(
           openedInstaller: false,
-          message: result.message.isNotEmpty
-              ? 'تعذر فتح المثبّت: ${result.message}'
-              : 'تعذر فتح مثبّت التطبيق على هذا الجهاز.',
+          message: 'اكتمل التنزيل وتعذر فتح المثبّت. أعد المحاولة أو نزّل الملف بالمتصفح.',
         );
     }
   }

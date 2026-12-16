@@ -21,12 +21,37 @@ import java.io.FileOutputStream
 
 class MainActivity : AudioServiceActivity() {
     companion object {
+        private const val UPDATE_CHANNEL = "com.jood.quran/update"
         private const val IMAGE_CHANNEL = "com.jood.quran/image_actions"
         private const val OVERLAY_CHANNEL = "com.jood.quran/jannah_overlay"
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, UPDATE_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                if (call.method != "openInstaller") {
+                    result.notImplemented()
+                    return@setMethodCallHandler
+                }
+                try {
+                    val file = File(requireNotNull(call.argument<String>("path"))).canonicalFile
+                    require(file.parentFile == File(cacheDir, "updates").canonicalFile ||
+                        file.parentFile == File(filesDir, "updates").canonicalFile)
+                    require(file.isFile && file.extension.equals("apk", ignoreCase = true))
+                    val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+                    val installer = Intent(Intent.ACTION_VIEW).apply {
+                        setDataAndType(uri, "application/vnd.android.package-archive")
+                        clipData = ClipData.newRawUri("Update", uri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    startActivity(installer)
+                    result.success(true)
+                } catch (e: Exception) {
+                    result.error("INSTALLER_UNAVAILABLE", e.javaClass.simpleName, null)
+                }
+            }
+
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, IMAGE_CHANNEL)
             .setMethodCallHandler { call, result ->
                 when (call.method) {

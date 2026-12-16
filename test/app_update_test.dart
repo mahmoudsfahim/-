@@ -110,6 +110,7 @@ void main() {
       });
 
       final fakePayload = Uint8List.fromList(List<int>.generate(1024, (i) => i % 256));
+      fakePayload.setAll(0, [0x50, 0x4b, 3, 4]);
       String? openedPath;
 
       final dio = Dio();
@@ -222,7 +223,8 @@ void main() {
           }
         });
       });
-      final fakeApkBytes = Uint8List.fromList(List<int>.filled(512, 7));
+      final fakeApkBytes = Uint8List.fromList(List<int>.filled(512, 7))
+        ..setAll(0, [0x50, 0x4b, 3, 4]);
       String? installedApkPath;
 
       final dio = Dio();

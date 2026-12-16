@@ -1,6 +1,9 @@
+import 'dart:io';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../services/app_update_service.dart';
 import '../theme/app_colors.dart';
 import 'vibrant_buttons.dart';
@@ -157,6 +160,7 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
 
     setState(() {
       _phase = _DialogPhase.downloading;
+      _downloadedFilePath = null;
       _progress = 0.0;
       _receivedBytes = 0;
       _totalBytes = widget.updateInfo.apkSizeBytes ?? 0;
@@ -168,7 +172,7 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
         widget.updateInfo,
         cancelToken: token,
         onProgress: (progress, received, total) {
-          if (!mounted) return;
+          if (!mounted || token.isCancelled) return;
           setState(() {
             _progress = progress;
             _receivedBytes = received;
@@ -178,48 +182,74 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
       );
 
       if (!mounted) return;
-      setState(() {
-        _progress = 1.0;
-        _downloadedFilePath = path;
-        _phase = _DialogPhase.readyToInstall;
-      });
-
-      await _openDownloadedApk(path);
-    } on DioException catch (e) {
-      if (CancelToken.isCancel(e)) {
-        if (!mounted) return;
-        setState(() {
-          _phase = _DialogPhase.prompt;
-          _progress = 0.0;
-        });
+      if (token.isCancelled) {
+        setState(() => _phase = _DialogPhase.prompt);
         return;
       }
+      _downloadedFilePath = path;
+    } on DioException catch (e) {
       if (!mounted) return;
-      setState(() {
-        _phase = _DialogPhase.failed;
-        _errorMessage =
-            'تعذر تنزيل التحديث. تحقق من استقرار الإنترنت ثم أعد المحاولة.';
-      });
+      if (CancelToken.isCancel(e)) {
+        setState(() => _phase = _DialogPhase.prompt);
+      } else if (e.error is FileSystemException) {
+        _fail('تعذر حفظ التحديث. تحقق من المساحة المتاحة على الجهاز.');
+      } else {
+        _fail('تعذر تنزيل التحديث. تحقق من الاتصال أو نزّل الملف بالمتصفح.');
+      }
+      return;
+    } on FileSystemException {
+      _fail('تعذر حفظ التحديث. تحقق من المساحة المتاحة على الجهاز.');
+      return;
+    } on FormatException {
+      _fail('ملف التحديث غير مكتمل أو لا يطابق الإصدار. أعد التنزيل.');
+      return;
     } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _phase = _DialogPhase.failed;
-        _errorMessage = 'حدث خطأ أثناء تحضير ملف التحديث.';
-      });
+      _fail('تعذر تجهيز ملف التحديث. جرّب التنزيل بالمتصفح.');
+      return;
     }
+
+    await _openDownloadedApk(_downloadedFilePath!);
+  }
+
+  void _fail(String message) {
+    if (!mounted) return;
+    setState(() {
+      _phase = _DialogPhase.failed;
+      _errorMessage = message;
+    });
   }
 
   Future<void> _openDownloadedApk(String path) async {
-    final outcome = await widget.updateService.installApk(path);
-    if (!mounted) return;
-    if (outcome.openedInstaller) {
-      Navigator.of(context).pop(false);
-    } else {
-      setState(() {
-        _phase = _DialogPhase.failed;
-        _errorMessage = outcome.message ?? 'تعذر تشغيل مثبّت أندرويد.';
-      });
+    if (_phase == _DialogPhase.readyToInstall) return;
+    setState(() {
+      _phase = _DialogPhase.readyToInstall;
+      _progress = 1.0;
+    });
+    try {
+      final outcome = await widget.updateService.installApk(path);
+      if (!mounted) return;
+      if (outcome.openedInstaller) {
+        Navigator.of(context).pop(false);
+      } else {
+        if (outcome.needsDownload) _downloadedFilePath = null;
+        _fail(outcome.message ?? 'تعذر تشغيل مثبّت أندرويد.');
+      }
+    } catch (_) {
+      _fail('اكتمل التنزيل وتعذر فتح المثبّت. تحقق من إذن تثبيت التطبيقات لجَوِّدْ ثم أعد المحاولة.');
     }
+  }
+
+  Future<void> _downloadInBrowser() async {
+    final url = Uri.tryParse(widget.updateInfo.apkDownloadUrl);
+    try {
+      if (url != null && url.scheme == 'https' &&
+          await launchUrl(url, mode: LaunchMode.externalApplication)) {
+        return;
+      }
+    } catch (_) {
+      // Keep the dialog available if there is no browser.
+    }
+    _fail('تعذر فتح المتصفح. أعد المحاولة من هنا.');
   }
 
   @override
@@ -318,8 +348,9 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
                     spacing: 8,
                     runSpacing: 6,
                     children: [
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
+                      Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        runSpacing: 4,
                         children: [
                           _VersionBadge(
                             label: 'الحالي v${info.currentVersion}',
@@ -453,7 +484,7 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(
+                      Flexible(child: Text(
                         _phase == _DialogPhase.readyToInstall
                             ? 'جاري فتح مثبّت التحديث...'
                             : 'جاري تنزيل التحديث...',
@@ -463,7 +494,7 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
                           fontWeight: FontWeight.w700,
                           color: AppColors.adaptiveHeading(isDark),
                         ),
-                      ),
+                      )),
                       Text(
                         '$percent%',
                         style: const TextStyle(
@@ -556,16 +587,7 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
       ];
     }
 
-    if (_phase == _DialogPhase.readyToInstall) {
-      return [
-        if (_downloadedFilePath != null)
-          VibrantGradientButton.emerald(
-            label: 'تثبيت الآن',
-            icon: Icons.install_mobile_rounded,
-            onPressed: () => _openDownloadedApk(_downloadedFilePath!),
-          ),
-      ];
-    }
+    if (_phase == _DialogPhase.readyToInstall) return const [];
 
     if (_phase == _DialogPhase.failed) {
       return [
@@ -579,8 +601,12 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
             ),
           ),
         ),
+        TextButton(
+          onPressed: _downloadInBrowser,
+          child: const Text('تنزيل بالمتصفح'),
+        ),
         VibrantGradientButton.emerald(
-          label: 'إعادة المحاولة',
+          label: _downloadedFilePath != null ? 'إعادة فتح المثبّت' : 'إعادة المحاولة',
           icon: Icons.refresh_rounded,
           onPressed: _downloadedFilePath != null
               ? () => _openDownloadedApk(_downloadedFilePath!)
