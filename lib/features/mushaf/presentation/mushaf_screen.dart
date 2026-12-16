@@ -3,12 +3,14 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/data/quran_data_provider.dart';
 import '../../../core/services/audio_player_service.dart';
 import '../../../core/services/user_progress_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/tajweed_parser.dart';
 import '../../../core/widgets/brand_logo.dart';
+import '../../../core/widgets/responsive_container.dart';
 import '../../settings/presentation/settings_screen.dart';
 import 'widgets/mushaf_picker_sheets.dart';
 import 'widgets/mushaf_search_dialog.dart';
@@ -44,6 +46,62 @@ class MushafScreen extends ConsumerStatefulWidget {
 class _MushafScreenState extends ConsumerState<MushafScreen> {
   late PageController _pageController;
   late int _currentPage;
+  static const _spreadKey = 'mushaf.tabletLandscape.twoPages';
+  bool _tabletLandscape = false;
+  bool _preferSpread = false;
+  bool _loadedPreference = false;
+  bool _chosenLayout = false;
+
+  bool get _spread => _tabletLandscape && _preferSpread;
+  int _viewIndex(int page) => _spread ? (page - 1) ~/ 2 : page - 1;
+
+  // Always keep reading progress and search targets in physical page numbers.
+  // The PageView switches between 604 individual pages and 302 RTL pairs.
+  void _syncPager(bool wasSpread) {
+    if (wasSpread == _spread) return;
+    final previous = _pageController;
+    _pageController = PageController(
+      initialPage: _viewIndex(_currentPage),
+      keepPage: false,
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) => previous.dispose());
+  }
+
+  Future<void> _loadTabletLayout() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (!mounted || _chosenLayout) return;
+      final saved = prefs.getBool(_spreadKey) ?? false;
+      if (_preferSpread == saved) return;
+      final wasSpread = _spread;
+      setState(() => _preferSpread = saved);
+      _syncPager(wasSpread);
+    } catch (e) {
+      debugPrint('Could not load tablet layout: $e');
+    }
+  }
+
+  Future<void> _toggleTabletLayout() async {
+    final wasSpread = _spread;
+    _chosenLayout = true;
+    setState(() => _preferSpread = !_preferSpread);
+    _syncPager(wasSpread);
+    _scheduleAutoHide();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_spreadKey, _preferSpread);
+    } catch (e) {
+      debugPrint('Could not save tablet layout: $e');
+    }
+  }
+
+  void _focusPage(int page) {
+    if (!_spread || page == _currentPage) return;
+    setState(() => _currentPage = page);
+    ref.read(mushafCurrentPageProvider.notifier).state = page;
+    _rememberPosition(page);
+  }
+
   MaskingMode _maskingMode = MaskingMode.normal;
   final Set<int> _revealedAyahs = {};
   String? _highlightedAyahKey;
@@ -84,6 +142,15 @@ class _MushafScreenState extends ConsumerState<MushafScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final size = MediaQuery.sizeOf(context);
+    final wasSpread = _spread;
+    _tabletLandscape = size.shortestSide >= ResponsiveBreakpoints.tablet &&
+        size.width > size.height;
+    _syncPager(wasSpread);
+    if (_tabletLandscape && !_loadedPreference) {
+      _loadedPreference = true;
+      unawaited(_loadTabletLayout());
+    }
     final viewPad = MediaQuery.viewPaddingOf(context);
     if (MediaQuery.orientationOf(context) == Orientation.landscape) {
       _lockedTopPadding = viewPad.top;
@@ -243,6 +310,8 @@ class _MushafScreenState extends ConsumerState<MushafScreen> {
     bool animate = false,
   }) {
     final clamped = pageNumber.clamp(1, 604);
+    final distance = (_viewIndex(clamped) - _viewIndex(_currentPage)).abs();
+    final sameSpread = _spread && distance == 0;
     setState(() {
       _currentPage = clamped;
       _revealedAyahs.clear();
@@ -251,18 +320,18 @@ class _MushafScreenState extends ConsumerState<MushafScreen> {
       }
     });
     if (_pageController.hasClients) {
-      if (animate) {
+      if (animate && (!_spread || distance == 1)) {
         _pageController.animateToPage(
-          clamped - 1,
+          _viewIndex(clamped),
           duration: const Duration(milliseconds: 350),
           curve: Curves.easeOutCubic,
         );
       } else {
-        _pageController.jumpToPage(clamped - 1);
+        _pageController.jumpToPage(_viewIndex(clamped));
       }
     }
     ref.read(mushafCurrentPageProvider.notifier).state = clamped;
-    if (!_pageController.hasClients) _rememberPosition(clamped);
+    if (!_pageController.hasClients || sameSpread) _rememberPosition(clamped);
   }
 
   @override
@@ -312,6 +381,68 @@ class _MushafScreenState extends ConsumerState<MushafScreen> {
     final topSafe = math.max(_lockedTopPadding, 6.0);
     final bottomSafe = math.max(_lockedBottomPadding, 4.0);
 
+    Widget buildPage(BuildContext context, int pageNum) {
+      return MushafPageItem(
+        key: ValueKey('page_$pageNum'),
+        pageNumber: pageNum,
+        tabletLandscape: _tabletLandscape,
+        twoPages: _spread,
+        isDark: isDark,
+        palette: palette,
+        isFullscreen: false,
+        fontSize: fontSize,
+        tajweedColorsEnabled: tajweedColorsEnabled,
+        audioState: audioState,
+        maskingMode: _maskingMode,
+        revealedAyahs: _revealedAyahs,
+        highlightedAyahKey: _highlightedAyahKey,
+        onShowMenus: () {
+          _focusPage(pageNum);
+          _toggleBars();
+        },
+        onSurahTap: (activeSurahNum) {
+          _cancelAutoHide();
+          showSurahPickerSheet(
+            context: context,
+            palette: palette,
+            surahs: quranData.surahs,
+            activeSurahNumber: activeSurahNum,
+            isLoading: quranData.isLoading,
+            onSelectSurah: (s) => _goToPage(
+              s.pageNumber,
+              surahNumber: s.number,
+              ayahNumber: 1,
+            ),
+          );
+        },
+        onJuzTap: (activeJuzNum) {
+          _cancelAutoHide();
+          showJuzPickerSheet(
+            context: context,
+            palette: palette,
+            juzList: quranData.juzList,
+            activeJuzNumber: activeJuzNum,
+            isLoading: quranData.isLoading,
+            onSelectJuz: (j) => _goToPage(j.startPage),
+          );
+        },
+        onRevealAyah: (ayahNum) {
+          _focusPage(pageNum);
+          setState(() => _revealedAyahs.add(ayahNum));
+        },
+        onAyahTap: (ayah, ayahs) {
+          _focusPage(pageNum);
+          _cancelAutoHide();
+          HapticFeedback.mediumImpact();
+          setState(() {
+            _highlightedAyahKey = '${ayah.surahNumber}:${ayah.numberInSurah}';
+          });
+          ref.read(mushafSelectedAyahProvider.notifier).state =
+              MushafSelectedAyahState(ayah: ayah, pageAyahs: ayahs);
+        },
+      );
+    }
+
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: overlayStyle,
       child: Scaffold(
@@ -327,10 +458,15 @@ class _MushafScreenState extends ConsumerState<MushafScreen> {
                   behavior: HitTestBehavior.translucent,
                   onTap: _toggleBars,
                   child: PageView.builder(
+                    key: ValueKey(_spread),
                     controller: _pageController,
-                    itemCount: 604,
+                    itemCount: _spread ? 302 : 604,
                     onPageChanged: (index) {
-                      final newPage = index + 1;
+                      final newPage = !_spread
+                          ? index + 1
+                          : _viewIndex(_currentPage) == index
+                              ? _currentPage
+                              : index * 2 + 1;
                       setState(() {
                         _currentPage = newPage;
                         _revealedAyahs.clear();
@@ -346,57 +482,30 @@ class _MushafScreenState extends ConsumerState<MushafScreen> {
                     },
                     itemBuilder: (context, index) {
                       final pageNum = index + 1;
-                      return MushafPageItem(
-                        key: ValueKey('page_$pageNum'),
-                        pageNumber: pageNum,
-                        isDark: isDark,
-                        palette: palette,
-                        isFullscreen: false,
-                        fontSize: fontSize,
-                        tajweedColorsEnabled: tajweedColorsEnabled,
-                        audioState: audioState,
-                        maskingMode: _maskingMode,
-                        revealedAyahs: _revealedAyahs,
-                        highlightedAyahKey: _highlightedAyahKey,
-                        onShowMenus: _toggleBars,
-                        onSurahTap: (activeSurahNum) {
-                          _cancelAutoHide();
-                          showSurahPickerSheet(
-                            context: context,
-                            palette: palette,
-                            surahs: quranData.surahs,
-                            activeSurahNumber: activeSurahNum,
-                            isLoading: quranData.isLoading,
-                            onSelectSurah: (s) => _goToPage(
-                              s.pageNumber,
-                              surahNumber: s.number,
-                              ayahNumber: 1,
-                            ),
-                          );
-                        },
-                        onJuzTap: (activeJuzNum) {
-                          _cancelAutoHide();
-                          showJuzPickerSheet(
-                            context: context,
-                            palette: palette,
-                            juzList: quranData.juzList,
-                            activeJuzNumber: activeJuzNum,
-                            isLoading: quranData.isLoading,
-                            onSelectJuz: (j) => _goToPage(j.startPage),
-                          );
-                        },
-                        onRevealAyah: (ayahNum) {
-                          setState(() => _revealedAyahs.add(ayahNum));
-                        },
-                        onAyahTap: (ayah, ayahs) {
-                          _cancelAutoHide();
-                          HapticFeedback.mediumImpact();
-                          setState(() {
-                            _highlightedAyahKey = '${ayah.surahNumber}:${ayah.numberInSurah}';
-                          });
-                          ref.read(mushafSelectedAyahProvider.notifier).state =
-                              MushafSelectedAyahState(ayah: ayah, pageAyahs: ayahs);
-                        },
+                      if (!_spread) return buildPage(context, pageNum);
+                      final rightPage = index * 2 + 1;
+                      Widget side(int number) => Expanded(
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.translucent,
+                          onTap: () {
+                            _focusPage(number);
+                            _toggleBars();
+                          },
+                          child: buildPage(context, number),
+                        ),
+                      );
+                      return Row(
+                        textDirection: TextDirection.rtl,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          side(rightPage),
+                          VerticalDivider(
+                            width: 1,
+                            thickness: 1,
+                            color: palette.ornamentColor.withValues(alpha: 0.4),
+                          ),
+                          side(rightPage + 1),
+                        ],
                       );
                     },
                   ),
@@ -480,6 +589,26 @@ class _MushafScreenState extends ConsumerState<MushafScreen> {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           const BrandEmblemButton(size: 30),
+          if (_tabletLandscape)
+            Flexible(
+              child: TextButton.icon(
+                key: const ValueKey('tablet_layout_toggle'),
+                onPressed: _toggleTabletLayout,
+                style: TextButton.styleFrom(
+                  foregroundColor: AppColors.goldLight,
+                  backgroundColor: Colors.white.withValues(alpha: 0.10),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                ),
+                icon: Icon(_spread ? Icons.crop_portrait : Icons.menu_book, size: 20),
+                label: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    _spread ? 'صفحة واحدة' : 'صفحتان',
+                    style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold),
+                  ),
+                ),
+              ),
+            ),
           IconButton(
             tooltip: 'مظهر ورق المصحف (4 ثيمات)',
             constraints: const BoxConstraints(minWidth: 40, minHeight: 40),

@@ -23,6 +23,8 @@ class MushafPageItem extends ConsumerStatefulWidget {
   final bool isDark;
   final MushafPaperPalette palette;
   final bool isFullscreen;
+  final bool tabletLandscape;
+  final bool twoPages;
   final double fontSize;
   final bool tajweedColorsEnabled;
   final QuranAudioState audioState;
@@ -41,6 +43,8 @@ class MushafPageItem extends ConsumerStatefulWidget {
     required this.isDark,
     required this.palette,
     this.isFullscreen = false,
+    this.tabletLandscape = false,
+    this.twoPages = false,
     required this.fontSize,
     required this.tajweedColorsEnabled,
     required this.audioState,
@@ -76,6 +80,31 @@ class _MushafPageItemState extends ConsumerState<MushafPageItem> {
   String? _qcfPageFamily;
   String? _qcfBasmalahFamily;
   QcfInkVariant? _requestedVariant;
+  String? _lastWideTarget;
+
+  // Keep search results and recitation visible in the tall, zoomed page.
+  // Do not move the horizontal pager or interrupt manual scrolling on rebuild.
+  void _followWideTarget(BuildContext target, String key) {
+    if (_lastWideTarget == key) return;
+    _lastWideTarget = key;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !target.mounted || _lastWideTarget != key) return;
+      final vertical = Scrollable.maybeOf(target, axis: Axis.vertical);
+      final box = target.findRenderObject();
+      if (vertical == null || box is! RenderBox || !box.attached) return;
+      final viewport = vertical.context.findRenderObject();
+      if (viewport is! RenderBox || !viewport.attached) return;
+      final top = box.localToGlobal(Offset.zero, ancestor: viewport).dy;
+      final bottom = box.localToGlobal(Offset(0, box.size.height), ancestor: viewport).dy;
+      if (top >= 0 && bottom <= viewport.size.height) return;
+      vertical.position.ensureVisible(
+        box,
+        alignment: 0.28,
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOut,
+      );
+    });
+  }
 
   @override
   void initState() {
@@ -87,6 +116,10 @@ class _MushafPageItemState extends ConsumerState<MushafPageItem> {
   @override
   void didUpdateWidget(covariant MushafPageItem oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!widget.tabletLandscape || widget.twoPages ||
+        widget.pageNumber != oldWidget.pageNumber) {
+      _lastWideTarget = null;
+    }
     if (oldWidget.pageNumber != widget.pageNumber) {
       _loadPage();
       _syncAndLoadQcfFonts();
@@ -202,12 +235,13 @@ class _MushafPageItemState extends ConsumerState<MushafPageItem> {
         // only when user selects extra-large accessibility font (> 27pt) or lines data unavailable.
         final useQcfActive = _qcfPageFamily != null && qcfLines.isNotEmpty;
         final hasLineData = useQcfActive ? qcfLines.isNotEmpty : pageLines.isNotEmpty;
-        final useScrollFallback = !hasLineData || widget.fontSize >= 28.0;
+        final useScrollFallback = !hasLineData ||
+            (!widget.tabletLandscape && widget.fontSize >= 28.0);
 
         return Container(
           color: widget.palette.background,
           child: ResponsiveContainer(
-            maxWidth: 640,
+            maxWidth: widget.tabletLandscape ? double.infinity : 640,
             applyAdaptiveHorizontalPadding: false,
             child: Column(
               children: [
@@ -219,6 +253,40 @@ class _MushafPageItemState extends ConsumerState<MushafPageItem> {
                   child: LayoutBuilder(
                     builder: (context, constraints) {
                       final innerHPad = (constraints.maxWidth * 0.018).clamp(6.0, 8.0);
+                      if (widget.tabletLandscape && !widget.twoPages && hasLineData) {
+                        // Scale one complete Madinah page uniformly. Keep the original
+                        // glyph proportions, line breaks and tap regions together.
+                        final inset = constraints.maxWidth * 0.023;
+                        final width = constraints.maxWidth - inset * 2;
+                        const paperWidth = 620.0;
+                        const paperHeight = 810.0;
+                        return SingleChildScrollView(
+                          key: PageStorageKey('tablet_page_${widget.pageNumber}'),
+                          padding: EdgeInsets.symmetric(horizontal: inset),
+                          child: SizedBox(
+                            width: width,
+                            height: width * paperHeight / paperWidth,
+                            child: FittedBox(
+                              fit: BoxFit.contain,
+                              child: SizedBox(
+                                width: paperWidth,
+                                height: paperHeight,
+                                child: _buildMadinah15LinePage(
+                                  pageData: pageData,
+                                  pageLines: pageLines,
+                                  qcfLines: qcfLines,
+                                  qcfPageFamily: _qcfPageFamily,
+                                  qcfBasmalahFamily: _qcfBasmalahFamily,
+                                  maxWidth: paperWidth,
+                                  maxHeight: paperHeight,
+                                  isDark: widget.isDark,
+                                  audioState: widget.audioState,
+                                ),
+                              ),
+                            ),
+                          ),
+                        );
+                      }
                       // Keep the header and footer fixed while short screens scroll.
                       if (!useScrollFallback && constraints.maxHeight < 15 * 32) {
                         final width = constraints.maxWidth - 2 * innerHPad;
@@ -492,6 +560,15 @@ class _MushafPageItemState extends ConsumerState<MushafPageItem> {
       );
     }
 
+    final playing = audioState.isPlaying ? audioState.currentAyah : null;
+    final target = widget.tabletLandscape && !widget.twoPages
+        ? (playing != null && playing.page == widget.pageNumber
+            ? '${playing.surahNumber}:${playing.numberInSurah}'
+            : widget.highlightedAyahKey)
+        : null;
+    if (target == null) _lastWideTarget = null;
+    bool foundTarget = false;
+
     Widget buildSlot(int ln) {
       if (combinedSurahBasmalahAt.containsKey(ln)) {
         final info = combinedSurahBasmalahAt[ln]!;
@@ -724,6 +801,14 @@ class _MushafPageItemState extends ConsumerState<MushafPageItem> {
           }
         }
 
+        if (!foundTarget && target == ayahKey) {
+          foundTarget = true;
+          final content = child;
+          child = Builder(builder: (tokenContext) {
+            _followWideTarget(tokenContext, ayahKey);
+            return content;
+          });
+        }
         tokenWidgets.add(
           GestureDetector(
             behavior: HitTestBehavior.opaque,

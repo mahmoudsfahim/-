@@ -294,4 +294,115 @@ void main() {
     expect(find.byType(SingleChildScrollView), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  const toggle = ValueKey('tablet_layout_toggle');
+  Future<void> openTablet(WidgetTester tester, int page, {bool targetLast = false}) async {
+    final seeded = QuranDataNotifier.seeded(const QuranDataState(isLoaded: true));
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1280, 800);
+    addTearDown(tester.view.reset);
+    final lines = {
+      ...samplePage3Lines,
+      15: [
+        const MushafLineToken(ayahKey: '2:7', wordIndex: 0, text: 'خَتَمَ'),
+      ],
+    };
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        quranDataProvider.overrideWith((_) => seeded),
+        quranRepositoryProvider.overrideWithValue(_StubQuranRepository(samplePage3)),
+        mushafLinesRepositoryProvider.overrideWithValue(_StubMushafLinesRepository(lines)),
+        userProgressProvider.overrideWith((_) => _StubUserProgressNotifier()),
+        quranAudioProvider.overrideWith((_) => _FakeAudioNotifier()),
+      ],
+      child: MaterialApp(
+        theme: AppTheme.lightTheme,
+        home: Directionality(
+          textDirection: TextDirection.rtl,
+          child: MushafScreen(
+            initialPage: page,
+            hasExplicitPage: true,
+            initialSurah: targetLast ? 2 : null,
+            initialAyah: targetLast ? 7 : null,
+          ),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('wide tablet keeps header and footer fixed and reveals a search hit below the fold', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await openTablet(tester, 331, targetLast: true);
+    final view = find.byType(SingleChildScrollView);
+    expect(tester.getSize(view).width, greaterThan(1200));
+    expect(find.descendant(of: view, matching: find.text('سورة البقرة')), findsNothing);
+    final scrollable = find.descendant(of: view, matching: find.byType(Scrollable));
+    final position = tester.state<ScrollableState>(scrollable).position;
+    expect(position.maxScrollExtent, greaterThan(300));
+    expect(position.pixels, greaterThan(0));
+    await tester.drag(view, const Offset(0, 500));
+    await tester.pumpAndSettle();
+    expect(position.pixels, lessThan(position.maxScrollExtent));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('tablet pairs are RTL, preserve the focused page and never replace the phone layout', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await openTablet(tester, 332);
+    final container = ProviderScope.containerOf(tester.element(find.byType(MushafScreen)));
+    Finder page(int number) => find.byKey(ValueKey('page_$number'));
+    expect(find.text('صفحتان'), findsOneWidget);
+    await tester.tap(find.byKey(toggle));
+    await tester.pumpAndSettle();
+    expect(find.text('صفحة واحدة'), findsOneWidget);
+    expect(find.byType(SingleChildScrollView), findsNothing);
+    expect(tester.getCenter(page(331)).dx, greaterThan(tester.getCenter(page(332)).dx));
+    expect(container.read(mushafCurrentPageProvider), 332);
+    expect((await SharedPreferences.getInstance()).getBool('mushaf.tabletLandscape.twoPages'), isTrue);
+
+    tester.view.physicalSize = const Size(800, 1280);
+    await tester.pumpAndSettle();
+    expect(page(332), findsOneWidget);
+    expect(page(331), findsNothing);
+    expect(find.byKey(toggle), findsNothing);
+    tester.view.physicalSize = const Size(844, 390);
+    await tester.pumpAndSettle();
+    expect(find.byKey(toggle), findsNothing);
+    expect(tester.getSize(find.byType(SingleChildScrollView)).width, lessThanOrEqualTo(640));
+
+    tester.view.physicalSize = const Size(1024, 600);
+    await tester.pumpAndSettle();
+    expect(page(331), findsOneWidget);
+    expect(page(332), findsOneWidget);
+    await tester.drag(find.byType(PageView), const Offset(800, 0));
+    await tester.pumpAndSettle();
+    expect(page(333), findsOneWidget);
+    expect(page(334), findsOneWidget);
+    expect(container.read(mushafCurrentPageProvider), 333);
+    await tester.tapAt(const Offset(3, 200));
+    await tester.pumpAndSettle();
+    expect(container.read(mushafCurrentPageProvider), 334);
+    expect(find.text('أتممت قراءة صفحة 334'), findsOneWidget);
+    await tester.tap(find.byKey(toggle));
+    await tester.pumpAndSettle();
+    expect(page(334), findsOneWidget);
+    expect(page(333), findsNothing);
+    expect(find.byType(SingleChildScrollView), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('restored spread opens the final pair and stops at page 604', (tester) async {
+    SharedPreferences.setMockInitialValues({'mushaf.tabletLandscape.twoPages': true});
+    await openTablet(tester, 604);
+    expect(find.byKey(const ValueKey('page_603')), findsOneWidget);
+    expect(find.byKey(const ValueKey('page_604')), findsOneWidget);
+    final pager = tester.widget<PageView>(find.byType(PageView));
+    expect(pager.childrenDelegate.estimatedChildCount, 302);
+    await tester.tap(find.byKey(toggle));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('page_604')), findsOneWidget);
+    expect(find.byKey(const ValueKey('page_603')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 }
