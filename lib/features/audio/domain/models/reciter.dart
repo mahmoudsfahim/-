@@ -37,17 +37,17 @@ class Reciter {
 
   static const Map<String, String> _islamicNetworkMirrors = {
     'husary': 'ar.husary',
-    'husary_muallim': 'ar.husarymujawwad',
     'minshawy': 'ar.minshawi',
-    'minshawy_teacher': 'ar.minshawi',
     'abdulbasit': 'ar.abdulbasitmurattal',
     'abdulbasit_mujawwad': 'ar.abdulsamad',
     'alafasy': 'ar.alafasy',
     'sudais': 'ar.abdurrahmaansudais',
+    'shuraym': 'ar.saoodshuraym',
     'shuraim': 'ar.saoodshuraym',
     'maher': 'ar.mahermuaiqly',
     'shatri': 'ar.shaatree',
     'ajamy': 'ar.ahmedajamy',
+    'ghamadi': 'ar.saadghamdi',
     'ghamdi': 'ar.saadghamdi',
     'hudhaify': 'ar.hudhaify',
     'basfar': 'ar.abdullahbasfar',
@@ -75,10 +75,10 @@ class Reciter {
         urls.add(
           'https://cdn.islamic.network/quran/audio/128/$edition/$globalAyahNumber.mp3',
         );
+        urls.add(
+          'https://cdn.islamic.network/quran/audio/64/$edition/$globalAyahNumber.mp3',
+        );
       }
-      urls.add(
-        'https://cdn.islamic.network/quran/audio/64/${edition ?? 'ar.husary'}/$globalAyahNumber.mp3',
-      );
     }
     return urls.toSet().toList();
   }

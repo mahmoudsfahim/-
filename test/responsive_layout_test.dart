@@ -21,9 +21,34 @@ import 'package:jood_flutter/features/mushaf/presentation/mushaf_screen.dart';
 import 'package:jood_flutter/features/mushaf/presentation/widgets/mushaf_picker_sheets.dart';
 import 'package:jood_flutter/features/practice/domain/models/evaluation_models.dart';
 import 'package:jood_flutter/features/practice/presentation/widgets/recitation_level_selector.dart';
+import 'package:jood_flutter/features/practice/presentation/widgets/recitation_breakdown.dart';
+import 'package:jood_flutter/features/practice/services/recitation_evaluator.dart';
 import 'package:jood_flutter/features/quran/domain/models/surah.dart';
 
 void main() {
+  testWidgets('local results explain the limits and hide acoustic scores at 320px', (tester) async {
+    tester.view.physicalSize = const Size(320, 700);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    final result = RecitationEvaluator.evaluate(
+      surahNumber: 112, ayahNumber: 1,
+      canonicalAyahText: 'قُلْ هُوَ اللَّهُ أَحَدٌ',
+      spokenTranscript: 'قل هو الله احد',
+    );
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Directionality(
+      textDirection: TextDirection.rtl,
+      child: SingleChildScrollView(child: RecitationBreakdown(
+        result: result, isPlayingReference: false, onReference: () {},
+        onNext: () {}, onRetry: () {},
+      )),
+    ))));
+    expect(find.text('مطابقة كلمات الآية'), findsOneWidget);
+    expect(find.textContaining('التقييم المحلي'), findsOneWidget);
+    expect(find.text('التشكيل والنطق'), findsNothing);
+    expect(find.text('أحكام التجويد'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   group('RTL and Responsive Layout Tests', () {
     testWidgets('BrandLogo renders perfectly without overflow at 360px and 320px', (tester) async {
       // Test at 360px width
@@ -73,7 +98,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('MushafAudioBar renders Mini Player at 360px without overflowing reciter name', (tester) async {
+    testWidgets('MushafAudioBar renders current controls at 360px without overflowing reciter name', (tester) async {
       tester.view.physicalSize = const Size(360, 640);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() => tester.view.resetPhysicalSize());
@@ -134,29 +159,16 @@ void main() {
       await tester.pumpAndSettle();
 
       // Check that reciter name and surah/ayah appear without overflow
-      expect(find.text('الشيخ مشاري بن راشد العفاسي'), findsOneWidget);
+      expect(find.byTooltip('الشيخ مشاري بن راشد العفاسي'), findsOneWidget);
       expect(find.text('سورة البقرة • آية 255'), findsOneWidget);
-      expect(find.byIcon(Icons.keyboard_arrow_up), findsOneWidget); // expand button
-      expect(find.byIcon(Icons.close), findsOneWidget); // close button
-      expect(tester.takeException(), isNull);
-
-      // Tap expand button to switch to expanded mode
-      await tester.tap(find.byIcon(Icons.keyboard_arrow_up));
+      expect(find.byIcon(Icons.close_rounded), findsOneWidget);
+      expect(find.text('تتابع تلقائي'), findsOneWidget);
+      final before = container.read(quranAudioProvider).autoAdvanceSurah;
+      await tester.tap(find.text('تتابع تلقائي'));
       await tester.pumpAndSettle();
-
-      // In expanded mode: minimize button is shown
-      expect(find.byIcon(Icons.keyboard_arrow_down), findsOneWidget);
-      expect(find.byIcon(Icons.repeat), findsOneWidget);
+      expect(container.read(quranAudioProvider).autoAdvanceSurah, !before);
       expect(tester.takeException(), isNull);
-
-      // Tap minimize button to switch back to mini player
-      await tester.tap(find.byIcon(Icons.keyboard_arrow_down));
-      await tester.pumpAndSettle();
-      expect(find.byIcon(Icons.keyboard_arrow_up), findsOneWidget);
-      expect(tester.takeException(), isNull);
-
-      // Test close button
-      await tester.tap(find.byIcon(Icons.close));
+      await tester.tap(find.byIcon(Icons.close_rounded));
       await tester.pumpAndSettle();
       expect(container.read(quranAudioProvider).currentAyah, isNull);
     });
@@ -427,9 +439,9 @@ void main() {
         await tester.tap(find.text('open'));
         await tester.pumpAndSettle();
 
-        expect(find.text('استماع للآية'), findsOneWidget);
+        expect(find.text('هذه الآية فقط'), findsOneWidget);
         expect(find.text('تسميع الآية'), findsOneWidget);
-        expect(find.text('السورة كاملة (سورة الفاتحة)'), findsOneWidget);
+        expect(find.text('تشغيل السورة كاملة'), findsOneWidget);
 
         // Scroll down inside AyahActionSheet to reveal unified copy/share row
         await tester.scrollUntilVisible(
@@ -801,7 +813,6 @@ void main() {
 
         expect(find.text('ابني جنتك'), findsOneWidget);
         expect(find.text('غرسك'), findsOneWidget);
-        expect(find.text('أعمال الغرس'), findsOneWidget);
         expect(find.text('كنز'), findsOneWidget);
         expect(find.text('نخيل'), findsOneWidget);
         expect(find.text('شجر'), findsOneWidget);
@@ -812,6 +823,12 @@ void main() {
         expect(find.text('الإجمالي'), findsOneWidget);
         expect(find.text('الكل'), findsOneWidget);
 
+        await tester.scrollUntilVisible(find.text('أعمال الغرس'), 160,
+          scrollable: find.byType(Scrollable).first);
+        expect(find.text('أعمال الغرس'), findsOneWidget);
+        await tester.scrollUntilVisible(find.text('كنز من كنوز الجنة'), 160,
+          scrollable: find.byType(Scrollable).first);
+        await tester.pumpAndSettle();
         await tester.tap(find.text('كنز من كنوز الجنة'));
         await tester.pumpAndSettle();
 
@@ -859,7 +876,7 @@ void main() {
     );
 
     testWidgets(
-      'Tablet & Landscape ResponsiveContainer, centered JoodNavigationBar, 2-col HomeScreen & 6-col JannahScreen work cleanly',
+      'Tablet & Landscape ResponsiveContainer, centered JoodNavigationBar, centered HomeScreen & 6-col JannahScreen work cleanly',
       (tester) async {
         SharedPreferences.setMockInitialValues({});
         expect(ResponsiveContainer.adaptiveHorizontalPadding(360), equals(16));
@@ -891,7 +908,7 @@ void main() {
         expect(navSize.width, lessThanOrEqualTo(600.0));
         expect(tester.takeException(), isNull);
 
-        // 2. HomeScreen at 920px: 2-column hero + 4-column Quick Actions grid
+        // 2. HomeScreen at 920px: centered hero above verse
         await tester.pumpWidget(
           ProviderScope(
             overrides: [
@@ -926,17 +943,12 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        final summaryY = tester.getTopLeft(find.byType(DailySummaryCard)).dy;
-        final verseY = tester.getTopLeft(find.text('آية اليوم وسكينة القلب')).dy;
-        expect((summaryY - verseY).abs(), lessThan(40.0));
-
-        final q1CardY = tester.getTopLeft(
-          find.ancestor(of: find.text('المصحف الشريف'), matching: find.byType(InkWell)).first,
-        ).dy;
-        final q4CardY = tester.getTopLeft(
-          find.ancestor(of: find.text('سجل الإتقان'), matching: find.byType(InkWell)).first,
-        ).dy;
-        expect((q1CardY - q4CardY).abs(), lessThan(5.0));
+        final hero = tester.getRect(find.text('متابعة التلاوة'));
+        final verse = tester.getRect(find.text('آية اليوم وسكينة القلب'));
+        expect(verse.top, greaterThan(hero.bottom));
+        final list = tester.getRect(find.byType(ListView).first);
+        expect(list.width, lessThanOrEqualTo(680));
+        expect(list.center.dx, closeTo(460, 1));
         expect(tester.takeException(), isNull);
 
         // 3. JannahScreen at 800px: single-row 6-col Ghars grid + 2-col Deeds grid

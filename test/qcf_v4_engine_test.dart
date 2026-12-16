@@ -42,6 +42,9 @@ class _StubUserProgressNotifier extends StateNotifier<UserProgressState>
   Future<void> recordPageRead(int page) async {}
 
   @override
+  Future<void> rememberPage(int page) async {}
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 

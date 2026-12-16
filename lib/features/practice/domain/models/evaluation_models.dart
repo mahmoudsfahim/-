@@ -27,23 +27,23 @@ extension EvaluationStrictnessInfo on EvaluationStrictness {
 
   String get subtitleBadge => switch (this) {
         EvaluationStrictness.beginner => 'كلمات فقط',
-        EvaluationStrictness.intermediate => 'تشكيل ونطق',
-        EvaluationStrictness.advanced => 'تجويد وأزمنة',
+        EvaluationStrictness.intermediate => 'كلمات وتشكيل',
+        EvaluationStrictness.advanced => 'مراجعة تفصيلية',
       };
 
   String get title => switch (this) {
         EvaluationStrictness.beginner => 'مبتدئ (كلمات فقط)',
-        EvaluationStrictness.intermediate => 'متوسط (تشكيل ونطق)',
-        EvaluationStrictness.advanced => 'متقن (تجويد ومخارج وأزمنة)',
+        EvaluationStrictness.intermediate => 'متوسط (كلمات وتشكيل)',
+        EvaluationStrictness.advanced => 'متقن (مطابقة وتوجيهات)',
       };
 
   String get description => switch (this) {
         EvaluationStrictness.beginner =>
           'يركز على حفظ الكلمات وتسلسلها دون التشديد على دقائق التشكيل أو التجويد.',
         EvaluationStrictness.intermediate =>
-          'يفحص حفظ الكلمات مع ضبط حركات التشكيل ومخارج الحروف الأساسية.',
+          'يراجع الكلمات والحركات التي تظهر في النص المفرّغ.',
         EvaluationStrictness.advanced =>
-          'تقييم دقيق وشامل للحفظ والتشكيل والمخارج وأحكام التجويد وأزمنة المدود والغنن.',
+          'يراجع الكلمات والتشكيل بدقة أعلى ويعرض مواضع التجويد للتدريب. التقييم المحلي لا يقيس أزمنة المدود والغنن.',
       };
 
   String get storageKey => name;
@@ -120,8 +120,8 @@ class RecitationEvaluationResult {
   final List<EvaluatedWord> words;
   final int totalScore; // 0..100
   final int memorizationScore; // 0..100
-  final int pronunciationScore; // 0..100
-  final int tajweedScore; // 0..100
+  final int? pronunciationScore; // 0..100
+  final int? tajweedScore; // 0..100
   final int correctWordsCount;
   final int totalWordsCount;
   final List<String> tajweedNotes;
@@ -138,8 +138,8 @@ class RecitationEvaluationResult {
     required this.words,
     required this.totalScore,
     int? memorizationScore,
-    int? pronunciationScore,
-    int? tajweedScore,
+    this.pronunciationScore,
+    this.tajweedScore,
     required this.correctWordsCount,
     required this.totalWordsCount,
     required this.tajweedNotes,
@@ -148,9 +148,10 @@ class RecitationEvaluationResult {
     this.status = RecitationStatus.matched,
     this.statusDescription = '',
     this.strictness = EvaluationStrictness.advanced,
-  })  : memorizationScore = memorizationScore ?? totalScore,
-        pronunciationScore = pronunciationScore ?? totalScore,
-        tajweedScore = tajweedScore ?? totalScore;
+  }) : memorizationScore = memorizationScore ?? totalScore;
+
+  bool get hasAudioScores => pronunciationScore != null && tajweedScore != null;
+  bool get canSave => status != RecitationStatus.unclearAudio;
 
   List<EvaluatedWord> get mistakesList => words
       .where((w) =>

@@ -1,6 +1,4 @@
-import 'dart:async';
 import 'dart:io';
-import 'package:audio_session/audio_session.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -28,6 +26,7 @@ import '../services/quran_whisper_service.dart';
 import '../services/recitation_evaluator.dart';
 import '../services/speech_recognition_service.dart';
 import 'widgets/recitation_level_selector.dart';
+import 'widgets/recitation_breakdown.dart';
 
 class PracticeStudioScreen extends ConsumerStatefulWidget {
   final int? initialSurah;
@@ -52,10 +51,13 @@ class _PracticeStudioScreenState extends ConsumerState<PracticeStudioScreen>
   final AudioRecordingService _recordingService = AudioRecordingService();
   final SpeechRecognitionService _speechService = SpeechRecognitionService();
   final QuranWhisperService _whisperService = QuranWhisperService();
-  final AudioPlayer _referencePlayer = AudioPlayer();
-  final AudioPlayer _userAudioPlayer = AudioPlayer();
-  StreamSubscription? _refPlayerSub;
-  StreamSubscription? _userPlayerSub;
+  QuranAudioNotifier? _audio;
+  int _session = 0;
+  int _clip = 0;
+  bool _transitioning = false;
+
+  bool _active(int session) => mounted && session == _session;
+  bool get _busy => _isRecording || _transitioning || _isEvaluatingWithAi;
 
   bool _isRecording = false;
   bool _isUsingSpeechMode = false;
@@ -93,31 +95,11 @@ class _PracticeStudioScreenState extends ConsumerState<PracticeStudioScreen>
 
     _loadCurrentAyah();
 
-    _refPlayerSub = _referencePlayer.playerStateStream.listen((state) {
-      if (state.processingState == ProcessingState.completed) {
-        if (mounted) setState(() => _isPlayingReference = false);
-      }
-    });
-
-    _userPlayerSub = _userAudioPlayer.playerStateStream.listen((state) {
-      if (state.processingState == ProcessingState.completed) {
-        if (mounted) setState(() => _isPlayingUserAudio = false);
-      }
-    });
-
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         _checkMicrophonePermission();
-        _prepareLocalQuranEngine();
       }
     });
-  }
-
-  Future<void> _prepareLocalQuranEngine() async {
-    final ready = await _whisperService.ensureBundledModelReady();
-    if (mounted) {
-      setState(() => _isWhisperReady = ready);
-    }
   }
 
   @override
@@ -141,8 +123,6 @@ class _PracticeStudioScreenState extends ConsumerState<PracticeStudioScreen>
           _recordingService.stopAndRelease();
         }
       }
-      _referencePlayer.stop();
-      _userAudioPlayer.stop();
       setState(() {
         _isRecording = false;
         _selectedSurah = nextSurah;
@@ -178,7 +158,7 @@ class _PracticeStudioScreenState extends ConsumerState<PracticeStudioScreen>
           ],
         ),
         content: const Text(
-          'يحتاج استوديو التسميع في تطبيق «جَوِّدْ» إلى استخدام الميكروفون لتسجيل تلاوتك القرآنية ومقارنتها بصوت القارئ المتقن وتصحيح النطق وأحكام التجويد.\n\nتسجيلاتك محفوظة مؤقتاً على جهازك وتُستخدم فقط لتحليل تلاوتك عند طلبك.',
+          'يحتاج استوديو التسميع في تطبيق «جَوِّدْ» إلى استخدام الميكروفون لتسجيل تلاوتك القرآنية ومقارنة الكلمات بالآية.\n\nيعمل Whisper محلياً. عند تفعيل Gemini يُرسل التسجيل إلى Google للتحليل بعد إيقاف التسجيل.',
           style: TextStyle(fontFamily: 'Cairo', fontSize: 13, height: 1.6),
         ),
         actions: [
@@ -203,7 +183,13 @@ class _PracticeStudioScreenState extends ConsumerState<PracticeStudioScreen>
   }
 
   Future<void> _loadCurrentAyah() async {
+    final session = ++_session;
+    ++_clip;
+    _audio?.stopClip(this);
     setState(() {
+      _transitioning = false;
+      _isEvaluatingWithAi = false;
+      _currentAyahData = null;
       _isLoadingAyah = true;
       _recordedFilePath = null;
       _liveTranscript = '';
@@ -217,60 +203,36 @@ class _PracticeStudioScreenState extends ConsumerState<PracticeStudioScreen>
     });
 
     final repo = ref.read(quranRepositoryProvider);
-    final quranData = ref.read(quranDataProvider);
-
     try {
-      var match = await repo.getAyah(_selectedSurah, _selectedAyah);
-      if (match == null) {
-        final surah = quranData.getSurahByNumber(_selectedSurah);
-        final pageNum = surah?.pageNumber ?? 1;
-        final pageData = await repo.getPageData(pageNum);
-        match = pageData.ayahs.firstWhere(
-          (a) => a.surahNumber == _selectedSurah && a.numberInSurah == _selectedAyah,
-          orElse: () => pageData.ayahs.isNotEmpty
-              ? pageData.ayahs.first
-              : const Ayah(
-                  number: 1,
-                  numberInSurah: 1,
-                  text: 'بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ',
-                  surahNumber: 1,
-                  surahName: 'الفاتحة',
-                  page: 1,
-                  juz: 1,
-                  hizbQuarter: 1,
-                ),
-        );
+      final match = await repo.getAyah(_selectedSurah, _selectedAyah);
+      if (!mounted || session != _session) return;
+      if (match?.surahNumber == _selectedSurah && match?.numberInSurah == _selectedAyah) {
+        _currentAyahData = match;
       }
-
-      if (mounted) {
-        setState(() {
-          _currentAyahData = match;
-          _isLoadingAyah = false;
-        });
-      }
-    } catch (_) {
-      if (mounted) {
-        setState(() {
-          _currentAyahData = const Ayah(
-            number: 1,
-            numberInSurah: 1,
-            text: 'بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ',
-            surahNumber: 1,
-            surahName: 'الفاتحة',
-            page: 1,
-            juz: 1,
-            hizbQuarter: 1,
-          );
-          _isLoadingAyah = false;
-        });
-      }
+    } catch (error) {
+      debugPrint('Failed to load practice verse: $error');
+    } finally {
+      if (_active(session)) setState(() => _isLoadingAyah = false);
     }
   }
 
   Future<void> _toggleRecording() async {
+    if (_transitioning || _isEvaluatingWithAi || _currentAyahData == null) return;
+    if (!_isRecording) ++_session;
+    final session = _session;
+    setState(() => _transitioning = true);
+    try {
+      await _changeRecording(session);
+    } finally {
+      if (_active(session)) setState(() => _transitioning = false);
+    }
+  }
+
+  Future<void> _changeRecording(int session) async {
     final status = await _recordingService.getPermissionStatus();
+    if (!mounted || session != _session) return;
     if (status.isPermanentlyDenied) {
-      if (mounted) {
+      if (mounted && session == _session) {
         showDialog(
           context: context,
           builder: (ctx) => AlertDialog(
@@ -304,7 +266,7 @@ class _PracticeStudioScreenState extends ConsumerState<PracticeStudioScreen>
       if (_isUsingSpeechMode) {
         try {
           final transcript = await _speechService.stopListening();
-          if (!mounted) return;
+          if (!mounted || session != _session) return;
           setState(() {
             _isRecording = false;
             _liveTranscript = transcript;
@@ -313,7 +275,7 @@ class _PracticeStudioScreenState extends ConsumerState<PracticeStudioScreen>
           await _evaluateBuiltInSpeech(transcript);
         } catch (e, st) {
           debugPrint('Speech stop/evaluation error: $e\n$st');
-          if (!mounted) return;
+          if (!mounted || session != _session) return;
           setState(() {
             _isRecording = false;
             _isEvaluatingWithAi = false;
@@ -329,7 +291,7 @@ class _PracticeStudioScreenState extends ConsumerState<PracticeStudioScreen>
         final durationMs = _recordingService.lastDurationMs;
         final durationSec = _recordingService.secondsRecorded;
 
-        if (!mounted) return;
+        if (!mounted || session != _session) return;
         setState(() {
           _isRecording = false;
           _recordedFilePath = path;
@@ -344,7 +306,7 @@ class _PracticeStudioScreenState extends ConsumerState<PracticeStudioScreen>
           );
         } else {
           final hasGeminiKey = await GeminiRecitationService.isKeyAvailable();
-          if (!mounted) return;
+          if (!mounted || session != _session) return;
           if (hasGeminiKey) {
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(content: Text('تم تسجيل تلاوتك بنجاح. جاري فحص التشكيل وأحكام التجويد...')),
@@ -356,7 +318,7 @@ class _PracticeStudioScreenState extends ConsumerState<PracticeStudioScreen>
         }
       } catch (e, st) {
         debugPrint('WAV stop/evaluation error: $e\n$st');
-        if (!mounted) return;
+        if (!mounted || session != _session) return;
         setState(() {
           _isRecording = false;
           _isEvaluatingWithAi = false;
@@ -365,15 +327,17 @@ class _PracticeStudioScreenState extends ConsumerState<PracticeStudioScreen>
         });
       }
     } else {
-      await _referencePlayer.stop();
-      await _userAudioPlayer.stop();
+      ++_clip;
+      await ref.read(quranAudioProvider.notifier).stop();
+      if (!mounted || session != _session) return;
 
       final hasGeminiKey = await GeminiRecitationService.isKeyAvailable();
+      if (!mounted || session != _session) return;
       var whisperReady = await _whisperService.isModelReady();
       if (!hasGeminiKey && !whisperReady) {
         whisperReady = await _whisperService.ensureBundledModelReady();
       }
-      if (!mounted) return;
+      if (!mounted || session != _session) return;
 
       final useWavMode = hasGeminiKey || whisperReady;
 
@@ -394,17 +358,21 @@ class _PracticeStudioScreenState extends ConsumerState<PracticeStudioScreen>
         // Records crystal-clear WAV directly on any Android device without OS voice packs.
         final started = await _recordingService.startRecording(
           onTick: (sec) {
-            if (mounted) setState(() => _recordSeconds = sec);
+            if (_active(session)) setState(() => _recordSeconds = sec);
           },
         );
-        if (started && mounted) {
+        if (started && !_active(session)) {
+          await _recordingService.stopAndRelease();
+          return;
+        }
+        if (started && _active(session)) {
           _pulseController.repeat(reverse: true);
           setState(() {
             _isRecording = true;
             _recordSeconds = 0;
             _recordDurationMs = 0;
           });
-        } else if (!started && mounted) {
+        } else if (!started && mounted && session == _session) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(content: Text('تعذر بدء التسجيل. يرجى التأكد من منح إذن الميكروفون.')),
           );
@@ -412,8 +380,9 @@ class _PracticeStudioScreenState extends ConsumerState<PracticeStudioScreen>
       } else {
         // Emergency fallback to Android SpeechRecognizer only if bundled asset copy failed
         final micOk = status.isGranted || await _recordingService.requestPermission();
+        if (!mounted || session != _session) return;
         if (!micOk) {
-          if (mounted) {
+          if (mounted && session == _session) {
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(content: Text('يرجى منح إذن الميكروفون لبدء التسميع.')),
             );
@@ -423,17 +392,17 @@ class _PracticeStudioScreenState extends ConsumerState<PracticeStudioScreen>
 
         final started = await _speechService.startListening(
           onResult: (transcript, isFinal) {
-            if (!mounted) return;
+            if (!mounted || session != _session) return;
             setState(() {
               _liveTranscript = transcript;
             });
           },
           onTick: (sec) {
-            if (mounted) setState(() => _recordSeconds = sec);
+            if (_active(session)) setState(() => _recordSeconds = sec);
           },
           onListeningChanged: (listening) {
-            if (!mounted) return;
-            if (!listening && _isRecording && _isUsingSpeechMode) {
+            if (!mounted || session != _session) return;
+            if (!listening && !_transitioning && _isRecording && _isUsingSpeechMode) {
               _pulseController.stop();
               _pulseController.reset();
               final finalTranscript = _speechService.latestTranscript.isNotEmpty
@@ -448,7 +417,7 @@ class _PracticeStudioScreenState extends ConsumerState<PracticeStudioScreen>
             }
           },
           onError: (err) {
-            if (!mounted) return;
+            if (!mounted || session != _session) return;
             if (_liveTranscript.trim().isEmpty && _speechService.latestTranscript.trim().isEmpty) {
               setState(() {
                 _isRecording = false;
@@ -459,14 +428,18 @@ class _PracticeStudioScreenState extends ConsumerState<PracticeStudioScreen>
           },
         );
 
-        if (started && mounted) {
+        if (started && !_active(session)) {
+          await _speechService.stopListening();
+          return;
+        }
+        if (started && _active(session)) {
           _pulseController.repeat(reverse: true);
           setState(() {
             _isRecording = true;
             _recordSeconds = 0;
             _recordDurationMs = 0;
           });
-        } else if (!started && mounted) {
+        } else if (!started && mounted && session == _session) {
           setState(() {
             _hasCompletedSession = true;
             _aiEvaluationError = _speechService.lastError ??
@@ -478,9 +451,10 @@ class _PracticeStudioScreenState extends ConsumerState<PracticeStudioScreen>
   }
 
   Future<void> _reEvaluateCurrentRecording() async {
-    if (_recordedFilePath == null) return;
+    final session = _session;
+    if (_busy || _recordedFilePath == null) return;
     final hasGeminiKey = await GeminiRecitationService.isKeyAvailable();
-    if (!mounted) return;
+    if (!mounted || session != _session) return;
     if (hasGeminiKey) {
       await _evaluateWithGemini();
     } else {
@@ -489,6 +463,7 @@ class _PracticeStudioScreenState extends ConsumerState<PracticeStudioScreen>
   }
 
   Future<void> _evaluateWithWhisper(String wavPath) async {
+    final session = _session;
     final ayahData = _currentAyahData;
     if (ayahData == null) return;
 
@@ -500,7 +475,7 @@ class _PracticeStudioScreenState extends ConsumerState<PracticeStudioScreen>
 
     try {
       final transcript = await _whisperService.transcribeAudio(wavPath);
-      if (!mounted) return;
+      if (!mounted || session != _session) return;
 
       if (transcript == null) {
         setState(() {
@@ -514,7 +489,7 @@ class _PracticeStudioScreenState extends ConsumerState<PracticeStudioScreen>
       await _evaluateBuiltInSpeech(transcript);
     } catch (e, st) {
       debugPrint('_evaluateWithWhisper unhandled error: $e\n$st');
-      if (!mounted) return;
+      if (!mounted || session != _session) return;
       setState(() {
         _isEvaluatingWithAi = false;
         _aiEvaluationError = 'حدث خطأ غير متوقع أثناء فحص التلاوة. يرجى إعادة التسجيل.';
@@ -523,40 +498,33 @@ class _PracticeStudioScreenState extends ConsumerState<PracticeStudioScreen>
   }
 
   Future<void> _evaluateBuiltInSpeech(String transcript) async {
+    final session = _session;
     final ayahData = _currentAyahData;
     if (ayahData == null) return;
     final strictness = ref.read(evalStrictnessProvider);
-
+    setState(() => _isEvaluatingWithAi = true);
     try {
       // Offload sequence alignment and Tajweed analysis to background isolate
       final result = await compute(computeRecitationEvaluation, {
-        'surahNumber': _selectedSurah,
-        'ayahNumber': _selectedAyah,
+        'surahNumber': ayahData.surahNumber,
+        'ayahNumber': ayahData.numberInSurah,
         'canonicalAyahText': ayahData.text,
         'spokenTranscript': transcript,
         'tajweedMarkup': ayahData.tajweed,
         'strictnessIndex': strictness.index,
       });
 
-      if (!mounted) return;
+      if (!mounted || session != _session) return;
       setState(() {
         _aiEvaluationError = null;
         _evaluationResult = result;
         _isEvaluatingWithAi = false;
       });
 
-      if (result.status != RecitationStatus.unclearAudio) {
-        await ref.read(userProgressProvider.notifier).recordPracticeResult(
-          surahNumber: _selectedSurah,
-          ayahNumber: _selectedAyah,
-          surahName: ayahData.surahName,
-          score: result.totalScore,
-          notes: result.summaryFeedback,
-        );
-      }
+      await _saveResult(result, ayahData);
     } catch (e, st) {
       debugPrint('_evaluateBuiltInSpeech compute/save error: $e\n$st');
-      if (!mounted) return;
+      if (!mounted || session != _session) return;
       setState(() {
         _isEvaluatingWithAi = false;
         _aiEvaluationError = 'تعذر مقارنة التلاوة بالنص القرآني. يرجى المحاولة مجدداً.';
@@ -565,7 +533,9 @@ class _PracticeStudioScreenState extends ConsumerState<PracticeStudioScreen>
   }
 
   Future<void> _evaluateWithGemini() async {
-    if (_recordedFilePath == null || _currentAyahData == null) return;
+    final session = _session;
+    final ayahData = _currentAyahData;
+    if (_recordedFilePath == null || ayahData == null) return;
 
     if (_recordDurationMs < 800 && _recordSeconds < 1) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -586,32 +556,25 @@ class _PracticeStudioScreenState extends ConsumerState<PracticeStudioScreen>
     try {
       final result = await geminiService.evaluateRecitation(
         audioFile: File(_recordedFilePath!),
-        surahNumber: _selectedSurah,
-        ayahNumber: _selectedAyah,
-        surahName: _currentAyahData!.surahName,
-        canonicalAyahText: _currentAyahData!.text,
+        surahNumber: ayahData.surahNumber,
+        ayahNumber: ayahData.numberInSurah,
+        surahName: ayahData.surahName,
+        canonicalAyahText: ayahData.text,
         audioDurationSeconds: _recordSeconds,
         audioDurationMs: _recordDurationMs,
-        tajweedMarkup: _currentAyahData!.tajweed,
+        tajweedMarkup: ayahData.tajweed,
         strictness: strictness,
       );
 
-      if (!mounted) return;
+      if (!mounted || session != _session) return;
       setState(() {
         _evaluationResult = result;
         _isEvaluatingWithAi = false;
       });
 
-      // Automatically save genuine evaluation result into SQLite
-      await ref.read(userProgressProvider.notifier).recordPracticeResult(
-        surahNumber: _selectedSurah,
-        ayahNumber: _selectedAyah,
-        surahName: _currentAyahData!.surahName,
-        score: result.totalScore,
-        notes: result.summaryFeedback,
-      );
+      await _saveResult(result, ayahData);
     } catch (e) {
-      if (mounted) {
+      if (mounted && session == _session) {
         setState(() {
           _aiEvaluationError = e.toString();
           _isEvaluatingWithAi = false;
@@ -620,122 +583,73 @@ class _PracticeStudioScreenState extends ConsumerState<PracticeStudioScreen>
     }
   }
 
-  Future<void> _playReferenceAudio() async {
-    if (_isPlayingReference) {
-      await _referencePlayer.stop();
-      if (mounted) setState(() => _isPlayingReference = false);
+  Future<void> _saveResult(RecitationEvaluationResult result, Ayah verse) async {
+    if (!result.canSave || result.surahNumber != verse.surahNumber ||
+        result.ayahNumber != verse.numberInSurah) {
       return;
     }
-
-    await _userAudioPlayer.stop();
-    if (mounted) setState(() => _isPlayingUserAudio = false);
-
-    final audioState = ref.read(quranAudioProvider);
-    final quranData = ref.read(quranDataProvider);
-    final reciter = audioState.reciter ??
-        (quranData.reciters.isNotEmpty ? quranData.reciters.first : null);
-    final reciterId = reciter?.id ?? 'husary';
-    final ident = reciter?.audioIdentifier ?? 'Husary_128kbps';
-
-    final s = _selectedSurah.toString().padLeft(3, '0');
-    final a = _selectedAyah.toString().padLeft(3, '0');
-    final globalNum = _currentAyahData?.number ?? 0;
-
-    final candidateUrls = <String>[
-      'https://everyayah.com/data/$ident/$s$a.mp3',
-      if (globalNum > 0) 'https://cdn.islamic.network/quran/audio/128/ar.husary/$globalNum.mp3',
-      if (globalNum > 0) 'https://cdn.islamic.network/quran/audio/128/ar.alafasy/$globalNum.mp3',
-    ];
-
-    final mediaItem = MediaItem(
-      id: 'practice_ref_${_selectedSurah}_$_selectedAyah',
-      album: 'تصحيح التلاوة',
-      title: 'سورة ${_currentAyahData?.surahName ?? ''} • آية $_selectedAyah',
-      artist: reciter?.name ?? 'الشيخ محمود خليل الحصري',
+    await ref.read(userProgressProvider.notifier).recordPracticeResult(
+      surahNumber: result.surahNumber,
+      ayahNumber: result.ayahNumber,
+      surahName: verse.surahName,
+      score: result.totalScore,
+      notes: result.summaryFeedback,
     );
-
-    try {
-      setState(() => _isPlayingReference = true);
-      final session = await AudioSession.instance;
-      await session.configure(const AudioSessionConfiguration.music());
-
-      final downloadService = ref.read(audioDownloadServiceProvider);
-      File? localFile = await downloadService.getLocalAyahAudioFile(
-        reciterId,
-        _selectedSurah,
-        _selectedAyah,
-      );
-
-      // Download & cache locally via Dio first (handles redirects & unreliable streams cleanly)
-      if (localFile == null || !await localFile.exists()) {
-        for (final candidate in candidateUrls) {
-          localFile = await downloadService.cacheAyahAudioOnTheFly(
-            reciterId,
-            _selectedSurah,
-            _selectedAyah,
-            candidate,
-          );
-          if (localFile != null && await localFile.exists()) break;
-        }
-      }
-
-      if (localFile != null && await localFile.exists()) {
-        await _referencePlayer.setAudioSource(
-          AudioSource.file(localFile.path, tag: mediaItem),
-        );
-      } else {
-        await _referencePlayer.setAudioSource(
-          AudioSource.uri(Uri.parse(candidateUrls.first), tag: mediaItem),
-        );
-      }
-      await _referencePlayer.play();
-    } catch (e, st) {
-      debugPrint('PracticeStudio _playReferenceAudio error: $e\n$st');
-      if (mounted) {
-        setState(() => _isPlayingReference = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('تعذر تشغيل صوت القارئ. يرجى التحقق من الاتصال بالإنترنت.')),
-        );
-      }
-    }
   }
 
-  Future<void> _playUserAudio() async {
-    if (_recordedFilePath == null) return;
+  Future<void> _playReferenceAudio() => _playClip(reference: true);
+  Future<void> _playUserAudio() => _playClip(reference: false);
 
-    if (_isPlayingUserAudio) {
-      await _userAudioPlayer.stop();
-      if (mounted) setState(() => _isPlayingUserAudio = false);
-      return;
-    }
-
-    await _referencePlayer.stop();
-    if (mounted) setState(() => _isPlayingReference = false);
-
+  Future<void> _playClip({required bool reference}) async {
+    final verse = _currentAyahData;
+    final recording = _recordedFilePath;
+    if (verse == null || _isRecording || _transitioning || (!reference && recording == null)) return;
+    final audio = ref.read(quranAudioProvider.notifier);
+    _audio = audio;
+    final request = ++_clip;
+    final cancel = reference ? _isPlayingReference : _isPlayingUserAudio;
+    setState(() {
+      _isPlayingReference = reference && !cancel;
+      _isPlayingUserAudio = !reference && !cancel;
+    });
     try {
-      setState(() => _isPlayingUserAudio = true);
-      final session = await AudioSession.instance;
-      await session.configure(const AudioSessionConfiguration.music());
+      await audio.stopClip(this);
+      if (cancel || !mounted || request != _clip) return;
+      final title = 'سورة ${verse.surahName} • آية ${verse.numberInSurah}';
+      if (!reference) {
+        await audio.playClip(this, AudioSource.file(recording!,
+          tag: MediaItem(id: 'user_${verse.number}', title: title, artist: 'تسجيلك')));
+        return;
+      }
 
-      await _userAudioPlayer.setAudioSource(
-        AudioSource.file(
-          _recordedFilePath!,
-          tag: MediaItem(
-            id: 'practice_user_${_selectedSurah}_$_selectedAyah',
-            album: 'تلاوتي المسجلة',
-            title: 'سورة ${_currentAyahData?.surahName ?? ''} • آية $_selectedAyah',
-            artist: 'صوتك أنت',
-          ),
-        ),
-      );
-      await _userAudioPlayer.play();
-    } catch (e, st) {
-      debugPrint('PracticeStudio _playUserAudio error: $e\n$st');
-      if (mounted) {
-        setState(() => _isPlayingUserAudio = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('تعذر تشغيل التسجيل الصوتي.')),
-        );
+      final reciter = ref.read(quranAudioProvider).reciter ??
+          ref.read(quranDataProvider).reciters.firstOrNull;
+      if (reciter == null) throw StateError('Missing reciter');
+      final media = MediaItem(id: '${reciter.id}_${verse.number}',
+        title: title, artist: reciter.name);
+      final downloads = ref.read(audioDownloadServiceProvider);
+      final candidates = reciter.getCandidateAudioUrls(verse.surahNumber,
+          verse.numberInSurah, globalAyahNumber: verse.number);
+      for (final url in candidates) {
+        final file = await downloads.cacheAyahAudioOnTheFly(
+          reciter.id, verse.surahNumber, verse.numberInSurah, url);
+        if (!mounted || request != _clip) return;
+        if (file == null) continue;
+        await audio.playClip(this, AudioSource.file(file.path, tag: media));
+        return;
+      }
+      await audio.playClip(this, AudioSource.uri(Uri.parse(candidates.first), tag: media));
+    } catch (_) {
+      if (mounted && request == _clip) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(
+          reference ? 'تعذّر تشغيل تلاوة القارئ المحدد.' : 'تعذّر تشغيل التسجيل.')));
+      }
+    } finally {
+      if (mounted && request == _clip) {
+        setState(() {
+          _isPlayingReference = false;
+          _isPlayingUserAudio = false;
+        });
       }
     }
   }
@@ -775,12 +689,9 @@ class _PracticeStudioScreenState extends ConsumerState<PracticeStudioScreen>
   @override
   void dispose() {
     _pulseController.dispose();
-    _refPlayerSub?.cancel();
-    _userPlayerSub?.cancel();
+    _audio?.stopClip(this);
     _recordingService.dispose();
     _speechService.dispose();
-    _referencePlayer.dispose();
-    _userAudioPlayer.dispose();
     super.dispose();
   }
 
@@ -807,12 +718,18 @@ class _PracticeStudioScreenState extends ConsumerState<PracticeStudioScreen>
           IconButton(
             tooltip: 'اختيار السورة والآية',
             icon: const Icon(Icons.tune),
-            onPressed: () => _showAyahPicker(context, quranData),
+            onPressed: _busy ? null : () => _showAyahPicker(context, quranData),
           ),
         ],
       ),
       body: _isLoadingAyah
           ? const Center(child: CircularProgressIndicator(color: AppColors.gold))
+          : _currentAyahData == null
+              ? Center(child: TextButton.icon(
+                  onPressed: _loadCurrentAyah,
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('تعذّر تحميل الآية. إعادة المحاولة'),
+                ))
           : (isLandscapeSplit
               ? ResponsiveContainer(
                   maxWidth: 1080,
@@ -944,7 +861,7 @@ class _PracticeStudioScreenState extends ConsumerState<PracticeStudioScreen>
                 tooltip: 'الآية السابقة',
                 icon: const Icon(Icons.chevron_left, size: 22),
                 visualDensity: VisualDensity.compact,
-                onPressed: (_selectedSurah == 1 && _selectedAyah == 1) ? null : _previousAyah,
+                onPressed: _busy || (_selectedSurah == 1 && _selectedAyah == 1) ? null : _previousAyah,
               ),
               Expanded(
                 child: Center(
@@ -972,7 +889,7 @@ class _PracticeStudioScreenState extends ConsumerState<PracticeStudioScreen>
                 tooltip: 'الآية التالية',
                 icon: const Icon(Icons.chevron_right, size: 22),
                 visualDensity: VisualDensity.compact,
-                onPressed: _nextAyah,
+                onPressed: _busy ? null : _nextAyah,
               ),
               IconButton(
                 icon: Icon(
@@ -1086,7 +1003,7 @@ class _PracticeStudioScreenState extends ConsumerState<PracticeStudioScreen>
             style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold, fontSize: 13),
           ),
           subtitle: Text(
-            '${spots.length} مواضع تجويدية يتم فحصها في تلاوتك',
+            '${spots.length} مواضع تجويدية للتدريب',
             style: TextStyle(fontFamily: 'Cairo', fontSize: 11, color: AppColors.adaptiveSecondaryText(isDark)),
           ),
           childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
@@ -1370,7 +1287,7 @@ class _PracticeStudioScreenState extends ConsumerState<PracticeStudioScreen>
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'نتيجة وتصحيح التلاوة والتجويد',
+                      'نتيجة التسميع',
                       style: TextStyle(
                         fontFamily: 'Cairo',
                         fontWeight: FontWeight.bold,
@@ -1379,7 +1296,7 @@ class _PracticeStudioScreenState extends ConsumerState<PracticeStudioScreen>
                       ),
                     ),
                     Text(
-                      'تحليل الحفظ والتشكيل ومخارج الحروف وأحكام التجويد',
+                      'مطابقة الكلمات وإرشادات المراجعة',
                       style: TextStyle(fontFamily: 'Cairo', fontSize: 11, color: AppColors.adaptiveSecondaryText(isDark)),
                     ),
                   ],
@@ -1475,7 +1392,13 @@ class _PracticeStudioScreenState extends ConsumerState<PracticeStudioScreen>
               ),
             ),
           ] else if (_evaluationResult != null) ...[
-            _buildEvaluationBreakdown(_evaluationResult!, isDark),
+            RecitationBreakdown(
+              result: _evaluationResult!,
+              isPlayingReference: _isPlayingReference,
+              onReference: _playReferenceAudio,
+              onNext: _busy ? null : _nextAyah,
+              onRetry: _toggleRecording,
+            ),
           ] else ...[
             Container(
               padding: const EdgeInsets.all(14),
@@ -1486,7 +1409,7 @@ class _PracticeStudioScreenState extends ConsumerState<PracticeStudioScreen>
               child: Column(
                 children: [
                   const Text(
-                    'تم تسجيل صوتك بنجاح. اضغط أدناه لتحليل التشكيل ومخارج الحروف وأحكام التجويد بدقة.',
+                    'تم تسجيل صوتك. اضغط أدناه لمراجعة التلاوة.',
                     textAlign: TextAlign.center,
                     style: TextStyle(fontFamily: 'Cairo', fontSize: 12),
                   ),
@@ -1500,7 +1423,7 @@ class _PracticeStudioScreenState extends ConsumerState<PracticeStudioScreen>
                     ),
                     icon: const Icon(Icons.auto_awesome, color: AppColors.gold, size: 18),
                     label: const Text(
-                      'تحليل وتصحيح التلاوة والتجويد',
+                      'مراجعة التلاوة',
                       style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold, fontSize: 13),
                     ),
                     onPressed: _reEvaluateCurrentRecording,
@@ -1511,510 +1434,6 @@ class _PracticeStudioScreenState extends ConsumerState<PracticeStudioScreen>
           ],
         ],
       ),
-    );
-  }
-
-  Widget _buildEvaluationBreakdown(RecitationEvaluationResult result, bool isDark) {
-    Color statusColor;
-    IconData statusIcon;
-    String statusTitle;
-
-    switch (result.status) {
-      case RecitationStatus.matched:
-        statusColor = isDark ? Colors.green[400]! : Colors.green[700]!;
-        statusIcon = Icons.check_circle_rounded;
-        statusTitle = 'تلاوة متقنة ومطابقة بفضل الله';
-        break;
-      case RecitationStatus.hasMistakes:
-        statusColor = isDark ? Colors.orange[300]! : Colors.red[700]!;
-        statusIcon = Icons.warning_amber_rounded;
-        statusTitle = 'توجد ملاحظات تشكيل أو نطق أو تجويد';
-        break;
-      case RecitationStatus.unclearAudio:
-        statusColor = isDark ? Colors.amber[300]! : Colors.orange[800]!;
-        statusIcon = Icons.hearing_disabled_rounded;
-        statusTitle = 'لم يتم التعرف على التلاوة بوضوح';
-        break;
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        // 1. Honest Status Banner
-        Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: statusColor.withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: statusColor.withValues(alpha: 0.45), width: 1.5),
-          ),
-          child: Row(
-            children: [
-              Icon(statusIcon, color: statusColor, size: 26),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      statusTitle,
-                      style: TextStyle(
-                        fontFamily: 'Cairo',
-                        fontWeight: FontWeight.bold,
-                        fontSize: 13.5,
-                        color: statusColor,
-                      ),
-                    ),
-                    Text(
-                      'المستوى: ${result.strictness.title}',
-                      style: const TextStyle(
-                        fontFamily: 'Cairo',
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.gold,
-                      ),
-                    ),
-                    Text(
-                      result.statusDescription.isNotEmpty
-                          ? result.statusDescription
-                          : 'النتيجة الإجمالية: ${result.totalScore}% (${result.correctWordsCount} من ${result.totalWordsCount} كلمة متقنة)',
-                      style: TextStyle(
-                        fontFamily: 'Cairo',
-                        fontSize: 11,
-                        color: isDark ? Colors.white70 : Colors.black87,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: statusColor,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Text(
-                  '${result.totalScore}%',
-                  style: TextStyle(
-                    fontFamily: 'Cairo',
-                    fontWeight: FontWeight.bold,
-                    fontSize: 14,
-                    color: isDark ? Colors.black : Colors.white,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-
-        // 2. Three-Pillar Score Cards (Memorization / Tashkeel / Tajweed)
-        Row(
-          children: [
-            Expanded(
-              child: _buildScoreMiniCard(
-                'صحة الحفظ',
-                result.memorizationScore,
-                const Color(0xFF1565C0),
-                isDark,
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: _buildScoreMiniCard(
-                'التشكيل والنطق',
-                result.pronunciationScore,
-                const Color(0xFF2E7D32),
-                isDark,
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: _buildScoreMiniCard(
-                'أحكام التجويد',
-                result.tajweedScore,
-                AppColors.gold,
-                isDark,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
-
-        // 3. Color-Coded Words Breakdown
-        const Text(
-          'تمييز الكلمات (اضغط على أي كلمة للتفاصيل والتصحيح):',
-          style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold, fontSize: 12),
-        ),
-        const SizedBox(height: 10),
-        Wrap(
-          spacing: 6,
-          runSpacing: 8,
-          alignment: WrapAlignment.center,
-          children: result.words.map((word) {
-            Color chipBg;
-            switch (word.status) {
-              case WordStatus.correct:
-                chipBg = const Color(0xFF1E7E34);
-                break;
-              case WordStatus.substituted:
-                chipBg = const Color(0xFFC82333);
-                break;
-              case WordStatus.missing:
-                chipBg = const Color(0xFF5A6268);
-                break;
-              case WordStatus.needsAttention:
-                chipBg = const Color(0xFFD97706);
-                break;
-              case WordStatus.extra:
-                chipBg = const Color(0xFF6F42C1);
-                break;
-            }
-
-            return InkWell(
-              onTap: () => _showWordDetailSheet(word),
-              borderRadius: BorderRadius.circular(8),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
-                decoration: BoxDecoration(
-                  color: chipBg,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  word.textUthmani,
-                  style: const TextStyle(
-                    fontFamily: 'AmiriQuran',
-                    fontSize: 16,
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-            );
-          }).toList(),
-        ),
-        const SizedBox(height: 14),
-
-        // 4. Discovered Mistakes & Tajweed Corrections
-        if (result.mistakesList.isNotEmpty) ...[
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: Colors.red.withValues(alpha: 0.05),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: Colors.red.withValues(alpha: 0.3)),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    const Icon(Icons.highlight_off, color: Colors.red, size: 18),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        'التصحيحات والملاحظات التجويدية (${result.mistakesList.length}):',
-                        style: const TextStyle(
-                          fontFamily: 'Cairo',
-                          fontWeight: FontWeight.bold,
-                          fontSize: 13,
-                          color: Colors.red,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                ...result.mistakesList.map((m) {
-                  final isTajweedAlert = m.status == WordStatus.needsAttention;
-                  final accentCol = isTajweedAlert ? Colors.orange[700]! : Colors.red;
-
-                  return Container(
-                    margin: const EdgeInsets.only(bottom: 8),
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: isDark ? const Color(0xFF221A1A) : Colors.white,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: accentCol.withValues(alpha: 0.3)),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Flexible(
-                              child: Text(
-                                'الكلمة: ﴿ ${m.textUthmani} ﴾',
-                                style: TextStyle(
-                                  fontFamily: 'AmiriQuran',
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.bold,
-                                  color: AppColors.adaptiveHeading(isDark),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                              decoration: BoxDecoration(
-                                color: accentCol.withValues(alpha: 0.14),
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                              child: Text(
-                                m.ruleTitle ??
-                                    (m.status == WordStatus.missing
-                                        ? 'كلمة متروكة'
-                                        : (isTajweedAlert ? 'تنبيه تجويدي' : 'خطأ تشكيل أو نطق')),
-                                style: TextStyle(
-                                  fontFamily: 'Cairo',
-                                  fontSize: 10.5,
-                                  color: accentCol,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        if (m.spokenText != null && m.spokenText!.isNotEmpty) ...[
-                          const SizedBox(height: 4),
-                          Text(
-                            'ما سُمع في التلاوة: "${m.spokenText}"',
-                            style: TextStyle(fontFamily: 'Cairo', fontSize: 11.5, color: accentCol),
-                          ),
-                        ],
-                        if (m.correction != null && m.correction!.isNotEmpty) ...[
-                          const SizedBox(height: 4),
-                          Text(
-                            'الصواب والتجويد المطلوب: ${m.correction}',
-                            style: const TextStyle(fontFamily: 'Cairo', fontSize: 11.5, color: Colors.green, fontWeight: FontWeight.bold),
-                          ),
-                        ],
-                        if (m.advice != null && m.advice!.isNotEmpty) ...[
-                          const SizedBox(height: 4),
-                          Text(
-                            'التوجيه العملي: ${m.advice}',
-                            style: TextStyle(fontFamily: 'Cairo', fontSize: 11, color: isDark ? Colors.white70 : Colors.black87),
-                          ),
-                        ],
-                      ],
-                    ),
-                  );
-                }),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-        ],
-
-        // 5. General Tajweed Notes from Evaluator
-        if (result.tajweedNotes.isNotEmpty) ...[
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: AppColors.gold.withValues(alpha: 0.08),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: AppColors.gold.withValues(alpha: 0.3)),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'توصيات التجويد والأداء:',
-                  style: TextStyle(
-                    fontFamily: 'Cairo',
-                    fontWeight: FontWeight.bold,
-                    fontSize: 12.5,
-                    color: AppColors.adaptiveHeading(isDark),
-                  ),
-                ),
-                const SizedBox(height: 6),
-                ...result.tajweedNotes.map(
-                  (note) => Padding(
-                    padding: const EdgeInsets.only(bottom: 4),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text('• ', style: TextStyle(color: AppColors.gold, fontWeight: FontWeight.bold)),
-                        Expanded(
-                          child: Text(
-                            note,
-                            style: TextStyle(fontFamily: 'Cairo', fontSize: 11.5, color: AppColors.adaptivePrimaryText(isDark)),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
-        ],
-
-        // 6. General Feedback
-        if (result.summaryFeedback != null && result.summaryFeedback!.isNotEmpty) ...[
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: AppColors.gold.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Text(
-              result.summaryFeedback!,
-              style: const TextStyle(fontFamily: 'Cairo', fontSize: 12, height: 1.5),
-            ),
-          ),
-          const SizedBox(height: 12),
-        ],
-
-        // 7. Correction Listening + Next Ayah + Re-evaluate
-        ElevatedButton.icon(
-          style: ElevatedButton.styleFrom(
-            backgroundColor: _isPlayingReference ? AppColors.gold : AppColors.gold.withValues(alpha: 0.16),
-            foregroundColor: _isPlayingReference ? AppColors.deepEmerald : AppColors.adaptiveHeading(isDark),
-            elevation: 0,
-            side: const BorderSide(color: AppColors.gold, width: 1.3),
-            padding: const EdgeInsets.symmetric(vertical: 11),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          ),
-          icon: Icon(_isPlayingReference ? Icons.stop_circle_outlined : Icons.volume_up_rounded, size: 20),
-          label: Text(
-            _isPlayingReference
-                ? 'إيقاف تلاوة الشيخ'
-                : 'استمع لتلاوة الشيخ الصحيحة لتصحيح هذه الآية',
-            style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold, fontSize: 12.5),
-          ),
-          onPressed: _playReferenceAudio,
-        ),
-        const SizedBox(height: 10),
-        Row(
-          children: [
-            Expanded(
-              child: ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.deepEmerald,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                ),
-                icon: const Icon(Icons.arrow_back, size: 18),
-                label: const Text('الانتقال للآية التالية للتسميع', style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold)),
-                onPressed: _nextAyah,
-              ),
-            ),
-            const SizedBox(width: 10),
-            IconButton(
-              tooltip: 'إعادة التسميع',
-              icon: const Icon(Icons.refresh, color: AppColors.gold),
-              onPressed: _toggleRecording,
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-
-  Widget _buildScoreMiniCard(String label, int score, Color color, bool isDark) {
-    final displayCol = isDark && color.computeLuminance() < 0.2
-        ? AppColors.goldLight
-        : color;
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
-      decoration: BoxDecoration(
-        color: displayCol.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: displayCol.withValues(alpha: 0.3)),
-      ),
-      child: Column(
-        children: [
-          Text(
-            '$score%',
-            style: TextStyle(
-              fontFamily: 'Cairo',
-              fontSize: 16,
-              fontWeight: FontWeight.bold,
-              color: displayCol,
-            ),
-          ),
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontFamily: 'Cairo',
-              fontSize: 10.5,
-              color: AppColors.adaptiveSecondaryText(isDark),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _showWordDetailSheet(EvaluatedWord word) {
-    showModalBottomSheet(
-      context: context,
-      useRootNavigator: true,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (ctx) {
-        String statusText;
-        switch (word.status) {
-          case WordStatus.correct:
-            statusText = 'نطق سليم وتشكيل وتجويد صحيح';
-            break;
-          case WordStatus.substituted:
-            statusText = 'خطأ في التشكيل أو نطق الحرف';
-            break;
-          case WordStatus.missing:
-            statusText = 'كلمة ناقصة أو متروكة';
-            break;
-          case WordStatus.needsAttention:
-            statusText = 'تنبيه تجويدي (مد / غنة / قلقلة / مخارج)';
-            break;
-          case WordStatus.extra:
-            statusText = 'كلمة زائدة';
-            break;
-        }
-
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'الكلمة: ${word.textUthmani}',
-                  style: const TextStyle(fontFamily: 'AmiriQuran', fontSize: 22, fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(height: 8),
-                Text('الحالة: $statusText', style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold)),
-                if (word.ruleCategory != null && word.ruleCategory!.isNotEmpty) ...[
-                  const SizedBox(height: 4),
-                  Text('المجال: ${word.ruleCategory}', style: const TextStyle(fontFamily: 'Cairo', fontSize: 12, color: AppColors.gold)),
-                ],
-                if (word.spokenText != null && word.spokenText!.isNotEmpty) ...[
-                  const SizedBox(height: 6),
-                  Text('ما تم رصده: "${word.spokenText}"', style: const TextStyle(fontFamily: 'Cairo', fontSize: 13, color: Colors.red)),
-                ],
-                if (word.correction != null && word.correction!.isNotEmpty) ...[
-                  const SizedBox(height: 6),
-                  Text('الصواب والتشكيل المطلوب: ${word.correction}', style: const TextStyle(fontFamily: 'Cairo', fontSize: 13, color: Colors.green, fontWeight: FontWeight.bold)),
-                ],
-                if (word.ruleTitle != null) ...[
-                  const SizedBox(height: 6),
-                  Text('الحكم: ${word.ruleTitle}', style: const TextStyle(fontFamily: 'Cairo', color: AppColors.gold, fontWeight: FontWeight.bold)),
-                ],
-                if (word.advice != null) ...[
-                  const SizedBox(height: 6),
-                  Text('التوجيه: ${word.advice}', style: const TextStyle(fontFamily: 'Cairo', fontSize: 12)),
-                ],
-                const SizedBox(height: 16),
-              ],
-            ),
-          ),
-        );
-      },
     );
   }
 

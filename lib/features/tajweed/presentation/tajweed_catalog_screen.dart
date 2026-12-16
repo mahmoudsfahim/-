@@ -1,4 +1,5 @@
-import 'dart:async';
+import 'package:just_audio_background/just_audio_background.dart';
+import '../../../core/services/audio_player_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:just_audio/just_audio.dart';
@@ -27,67 +28,51 @@ class _TajweedCatalogScreenState extends ConsumerState<TajweedCatalogScreen> {
   final TextEditingController _searchController = TextEditingController();
   final Map<String, String> _cachedApiMarkups = {};
 
-  final AudioPlayer _audioPlayer = AudioPlayer();
-  StreamSubscription? _playerSub;
+  QuranAudioNotifier? _audio;
+  int _playRequest = 0;
   String? _playingUrl;
   bool _isAudioLoading = false;
   bool _isAudioPlaying = false;
 
-  @override
-  void initState() {
-    super.initState();
-    _playerSub = _audioPlayer.playerStateStream.listen((state) {
-      if (!mounted) return;
-      final isBuffering = state.processingState == ProcessingState.loading ||
-          state.processingState == ProcessingState.buffering;
-      final isCompleted = state.processingState == ProcessingState.completed;
-      setState(() {
-        _isAudioLoading = isBuffering;
-        _isAudioPlaying = state.playing && !isCompleted;
-        if (isCompleted) {
-          _playingUrl = null;
-        }
-      });
-    });
-  }
-
   Future<void> _toggleExampleAudio(String url) async {
     if (url.isEmpty) return;
-
-    if (_playingUrl == url && (_isAudioPlaying || _isAudioLoading)) {
-      await _audioPlayer.stop();
-      if (mounted) {
-        setState(() {
-          _playingUrl = null;
-          _isAudioPlaying = false;
-          _isAudioLoading = false;
-        });
-      }
-      return;
-    }
-
+    final audio = ref.read(quranAudioProvider.notifier);
+    _audio = audio;
+    final request = ++_playRequest;
+    final cancel = url == _playingUrl;
     setState(() {
-      _playingUrl = url;
-      _isAudioLoading = true;
+      _playingUrl = cancel ? null : url;
+      _isAudioLoading = !cancel;
       _isAudioPlaying = false;
     });
-
+    if (cancel) {
+      await audio.stopClip(this);
+      return;
+    }
     try {
-      await _audioPlayer.stop();
-      await _audioPlayer.setUrl(url);
-      await _audioPlayer.play();
+      await audio.playClip(this, AudioSource.uri(Uri.parse(url),
+        tag: MediaItem(id: url, title: 'مثال من أحكام التجويد')),
+        onReady: () {
+          if (!mounted || request != _playRequest) return;
+          setState(() {
+            _isAudioPlaying = true;
+            _isAudioLoading = false;
+          });
+        },
+      );
     } catch (_) {
-      if (mounted) {
+      if (mounted && request == _playRequest) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تعذر تشغيل المثال الصوتي.')),
+        );
+      }
+    } finally {
+      if (mounted && request == _playRequest) {
         setState(() {
           _playingUrl = null;
           _isAudioLoading = false;
           _isAudioPlaying = false;
         });
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('تعذر تشغيل المثال الصوتي. يرجى التحقق من الاتصال بالإنترنت.'),
-          ),
-        );
       }
     }
   }
@@ -95,8 +80,7 @@ class _TajweedCatalogScreenState extends ConsumerState<TajweedCatalogScreen> {
   @override
   void dispose() {
     _searchController.dispose();
-    _playerSub?.cancel();
-    _audioPlayer.dispose();
+    _audio?.stopClip(this);
     super.dispose();
   }
 

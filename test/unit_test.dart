@@ -166,9 +166,12 @@ void main() {
       expect(stripped, equals('وَلَا تَعْتَدُوٓاْ‌ۚ إِنَّ ٱللَّهَ'));
 
       final segments = TajweedParser.parse(nestedSample);
-      expect(segments.any((s) => s.ruleCode == 'o' && s.text == 'ُوٓ'), isTrue);
+      // Shaping moves the leading damma onto the preceding base letter.
+      expect(segments.first.text.endsWith('دُ'), isTrue);
+      expect(segments.map((s) => s.text).join(), stripped);
+      expect(segments.any((s) => s.ruleCode == 'o' && s.text == 'وٓ'), isTrue);
       expect(segments.any((s) => s.ruleCode == 's' && s.text == 'اْ'), isTrue);
-      expect(segments.any((s) => s.ruleCode == 'g' && s.text == 'نّ'), isTrue);
+      expect(segments.any((s) => s.ruleCode == 'g' && s.text == 'نَّ'), isTrue);
       expect(segments.any((s) => s.ruleCode == 'h' && s.text == 'ٱ'), isTrue);
     });
 

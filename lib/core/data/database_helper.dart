@@ -13,7 +13,7 @@ import '../../features/mushaf/domain/models/ayah.dart';
 /// - Offline `tafsir_cache` per source
 class DatabaseHelper {
   static const String dbFileName = 'jood_quran.db';
-  static const int _schemaVersion = 1;
+  static const int _schemaVersion = 2;
   static const String _bookmarkMigrationPrefKey = 'jood_quran_bookmarks_migrated_v1';
 
   static final RegExp _leadingBasmalahRegex = RegExp(
@@ -101,6 +101,7 @@ class DatabaseHelper {
           options: OpenDatabaseOptions(
             version: _schemaVersion,
             onCreate: _onCreate,
+            onUpgrade: _onUpgrade,
           ),
         );
       }
@@ -109,10 +110,17 @@ class DatabaseHelper {
         path,
         version: _schemaVersion,
         onCreate: _onCreate,
+        onUpgrade: _onUpgrade,
       );
     } catch (e) {
       debugPrint('DatabaseHelper._open skipped/error: $e');
       return null;
+    }
+  }
+
+  Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
+    if (oldVersion < 2) {
+      await db.execute('ALTER TABLE bookmarks ADD COLUMN color_hex TEXT');
     }
   }
 
@@ -145,6 +153,7 @@ class DatabaseHelper {
         ayah_number INTEGER NOT NULL,
         page_number INTEGER NOT NULL,
         label TEXT NOT NULL DEFAULT '',
+        color_hex TEXT,
         created_at TEXT NOT NULL
       )
     ''');
@@ -386,8 +395,32 @@ class DatabaseHelper {
 
   Future<List<Map<String, dynamic>>> getBookmarks() async {
     final db = await database;
-    if (db == null || !db.isOpen) return const [];
+    if (db == null || !db.isOpen) throw StateError('Bookmarks unavailable');
     return await db.query('bookmarks', orderBy: 'created_at DESC');
+  }
+
+  Future<List<Map<String, dynamic>>> getBookmarksWithVerses() async {
+    final db = await database;
+    if (db == null || !db.isOpen) throw StateError('Bookmarks unavailable');
+    if (Sqflite.firstIntValue(await db.rawQuery('SELECT COUNT(*) FROM bookmarks')) == 0) {
+      return const [];
+    }
+    await ensureSeeded();
+    final names = await _loadSurahNames();
+    final rows = await db.rawQuery('''
+      SELECT b.*, a.text_uthmani AS ayah_text
+      FROM bookmarks b LEFT JOIN ayahs a
+        ON a.surah_number = b.surah_number AND a.ayah_number = b.ayah_number
+      ORDER BY b.created_at DESC
+    ''');
+    return [
+      for (final r in rows)
+        {
+          ...r,
+          'id': '${r['surah_number']}:${r['ayah_number']}',
+          'surah_name': names[r['surah_number']] ?? "سورة ${r['surah_number']}",
+        },
+    ];
   }
 
   Future<void> upsertBookmark({
@@ -395,10 +428,11 @@ class DatabaseHelper {
     required int ayahNumber,
     required int pageNumber,
     String label = 'علامة حفظ',
+    String? colorHex,
     String? createdAt,
   }) async {
     final db = await database;
-    if (db == null || !db.isOpen) return;
+    if (db == null || !db.isOpen) throw StateError('Bookmarks unavailable');
     await db.insert(
       'bookmarks',
       {
@@ -406,6 +440,7 @@ class DatabaseHelper {
         'ayah_number': ayahNumber,
         'page_number': pageNumber,
         'label': label,
+        'color_hex': colorHex,
         'created_at': createdAt ?? DateTime.now().toIso8601String(),
       },
       conflictAlgorithm: ConflictAlgorithm.replace,
@@ -417,7 +452,7 @@ class DatabaseHelper {
     required int ayahNumber,
   }) async {
     final db = await database;
-    if (db == null || !db.isOpen) return;
+    if (db == null || !db.isOpen) throw StateError('Bookmarks unavailable');
     await db.delete(
       'bookmarks',
       where: 'surah_number = ? AND ayah_number = ?',
@@ -427,7 +462,7 @@ class DatabaseHelper {
 
   Future<void> clearBookmarks() async {
     final db = await database;
-    if (db == null || !db.isOpen) return;
+    if (db == null || !db.isOpen) throw StateError('Bookmarks unavailable');
     await db.delete('bookmarks');
   }
 
