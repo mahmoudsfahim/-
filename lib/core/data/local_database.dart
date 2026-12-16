@@ -187,22 +187,6 @@ class LocalDatabase {
     }
   }
 
-  Future<void> updateKhatmaProgress(int completedPages, int currentPage) async {
-    final db = await database;
-    final active = await getActiveKhatma();
-    if (active != null) {
-      await db.update(
-        'khatma_plans',
-        {
-          'completed_pages': completedPages,
-          'current_page': currentPage,
-        },
-        where: 'id = ?',
-        whereArgs: [active['id']],
-      );
-    }
-  }
-
   // --- Memorization Records ---
 
   Future<List<Map<String, dynamic>>> getMemorizationRecords() async {
@@ -262,52 +246,46 @@ class LocalDatabase {
     return await db.query('bookmarks', orderBy: 'created_at DESC');
   }
 
-  Future<void> insertBookmark(Map<String, dynamic> row) async {
+  Future<void> saveLastPosition(int page) async {
     final db = await database;
-    await db.insert(
-      'bookmarks',
-      row,
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
-  }
-
-  Future<void> deleteBookmark(String id) async {
-    final db = await database;
-    await db.delete('bookmarks', where: 'id = ?', whereArgs: [id]);
+    await db.update('reading_progress', {
+      'last_read_page': page,
+      'updated_at': DateTime.now().toIso8601String(),
+    }, where: 'id = 1');
   }
 
   // --- Daily Reading Logs ---
 
-  Future<void> recordDailyLog(String dateStr, int pageNumber) async {
+  /// Commit all three views of the reader's progress together.
+  Future<({Set<int> pages, int todayCount})> completePage(
+    String date, int page,
+  ) async {
     final db = await database;
-    final List<Map<String, dynamic>> res = await db.query(
-      'daily_reading_log',
-      where: 'date = ?',
-      whereArgs: [dateStr],
-      limit: 1,
-    );
-
-    if (res.isNotEmpty) {
-      final List<dynamic> pages = jsonDecode(res.first['pages_json'] as String? ?? '[]');
-      if (!pages.contains(pageNumber)) {
-        pages.add(pageNumber);
-        await db.update(
-          'daily_reading_log',
-          {
-            'pages_count': pages.length,
-            'pages_json': jsonEncode(pages),
-          },
-          where: 'date = ?',
-          whereArgs: [dateStr],
-        );
-      }
-    } else {
-      await db.insert('daily_reading_log', {
-        'date': dateStr,
-        'pages_count': 1,
-        'pages_json': jsonEncode([pageNumber]),
-      });
-    }
+    return db.transaction((txn) async {
+      final progress = (await txn.query('reading_progress', where: 'id = 1')).single;
+      final log = await txn.query('daily_reading_log',
+          where: 'date = ?', whereArgs: [date]);
+      final pages = (jsonDecode(progress['read_pages_json'] as String) as List)
+          .cast<int>().toSet()..add(page);
+      final today = log.isEmpty ? <int>{} :
+          (jsonDecode(log.single['pages_json'] as String) as List).cast<int>().toSet();
+      today.add(page);
+      await txn.insert('daily_reading_log', {
+        'date': date,
+        'pages_count': today.length,
+        'pages_json': jsonEncode(today.toList()),
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+      await txn.update('reading_progress', {
+        'last_read_page': page,
+        'read_pages_json': jsonEncode(pages.toList()),
+        'updated_at': DateTime.now().toIso8601String(),
+      }, where: 'id = 1');
+      await txn.update('khatma_plans', {
+        'completed_pages': pages.length,
+        'current_page': page,
+      }, where: 'is_active = 1');
+      return (pages: pages, todayCount: today.length);
+    });
   }
 
   Future<int> getPagesReadOnDate(String dateStr) async {
@@ -329,30 +307,35 @@ class LocalDatabase {
 
   Future<void> clearAll() async {
     final db = await database;
-    await db.delete('bookmarks');
-    await db.delete('memorization_records');
-    await db.delete('daily_reading_log');
-    await db.update(
-      'reading_progress',
-      {
-        'last_read_page': 1,
-        'read_pages_json': '[]',
-        'streak_days': 1,
-        'last_active_date': null,
-        'daily_goal_pages': 4,
-        'updated_at': DateTime.now().toIso8601String(),
-      },
-      where: 'id = 1',
-    );
-    await db.update(
-      'khatma_plans',
-      {
-        'completed_pages': 0,
-        'current_page': 1,
-        'start_date': DateTime.now().toIso8601String(),
-      },
-      where: 'is_active = 1',
-    );
+    await db.transaction((txn) async {
+      await txn.delete('bookmarks');
+      await txn.delete('memorization_records');
+      await txn.delete('daily_reading_log');
+      await txn.update(
+        'reading_progress',
+        {
+          'last_read_page': 1,
+          'read_pages_json': '[]',
+          'streak_days': 1,
+          'last_active_date': null,
+          'daily_goal_pages': 4,
+          'updated_at': DateTime.now().toIso8601String(),
+        },
+        where: 'id = 1',
+      );
+      await txn.update(
+        'khatma_plans',
+        {
+          'name': 'ختمة تلاوة وتدبّر',
+          'daily_goal': 4,
+          'target_date': null,
+          'completed_pages': 0,
+          'current_page': 1,
+          'start_date': DateTime.now().toIso8601String(),
+        },
+        where: 'is_active = 1',
+      );
+    });
   }
 
   // --- Offline Quran Page Cache (Fallback Storage) ---

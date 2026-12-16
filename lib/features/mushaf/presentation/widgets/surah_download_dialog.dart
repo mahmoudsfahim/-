@@ -43,7 +43,7 @@ class _SurahDownloadDialogState extends ConsumerState<SurahDownloadDialog> {
     _selectedReciter = reciter;
     if (reciter != null) {
       final surah = quranData.getSurahByNumber(widget.surahNumber);
-      final totalAyahs = surah?.numberOfAyahs ?? 7;
+      final totalAyahs = surah?.numberOfAyahs ?? 0;
       final isDownloaded = await ref
           .read(audioDownloadServiceProvider)
           .isSurahDownloaded(reciter.id, widget.surahNumber, totalAyahs);
@@ -67,7 +67,7 @@ class _SurahDownloadDialogState extends ConsumerState<SurahDownloadDialog> {
 
     final quranData = ref.read(quranDataProvider);
     final surah = quranData.getSurahByNumber(widget.surahNumber);
-    final totalAyahs = surah?.numberOfAyahs ?? 7;
+    final totalAyahs = surah?.numberOfAyahs ?? 0;
 
     final stream = ref.read(audioDownloadServiceProvider).downloadSurah(
           reciter: reciter,
@@ -79,11 +79,16 @@ class _SurahDownloadDialogState extends ConsumerState<SurahDownloadDialog> {
       if (mounted) {
         setState(() {
           _progress = prog;
-          if (prog.progress >= 1.0 && !prog.isDownloading) {
+          if (prog.complete) {
             _isDownloaded = true;
           }
         });
       }
+    }, onError: (Object error) {
+      if (!mounted) return;
+      setState(() {
+        _progress = const DownloadProgress(error: 'تعذّر حفظ الملفات. راجع المساحة المتاحة.');
+      });
     });
   }
 
@@ -235,7 +240,7 @@ class _SurahDownloadDialogState extends ConsumerState<SurahDownloadDialog> {
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
             ),
             icon: const Icon(Icons.download, size: 18),
-            label: const Text('بدء التحميل', style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold)),
+            label: Text(_progress.error == null ? 'بدء التحميل' : 'إعادة المحاولة', style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold)),
             onPressed: _startDownload,
           ),
         TextButton(

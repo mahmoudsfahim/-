@@ -28,6 +28,12 @@ jobs:
         with:
           flutter-version: '3.38.5'
           channel: 'stable'
+      - name: Verify release
+        run: |
+          flutter pub get
+          flutter analyze --no-pub
+          flutter test --no-pub
+
       - name: Configure Gradle Java home for CI
         run: |
           if [ -f android/gradle.properties ]; then
@@ -51,9 +57,6 @@ jobs:
           printf 'keyPassword=%s\n' "$KEY_PASSWORD" >> android/key.properties
           printf 'keyAlias=%s\n' "$KEY_ALIAS" >> android/key.properties
           printf 'storeFile=upload-keystore.jks\n' >> android/key.properties
-
-      - name: Install dependencies
-        run: flutter pub get
 
       - name: Build release APKs (Universal + Split 32-bit/64-bit)
         env:

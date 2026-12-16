@@ -96,7 +96,10 @@ class _OfflineDownloadsScreenState
       (prog) {
         if (!mounted) return;
         setState(() => _activeProgress = prog);
-        if (!prog.isDownloading && prog.progress >= 1.0) {
+        if (!prog.isDownloading) {
+          if (prog.error != null) {
+            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(prog.error!)));
+          }
           setState(() {
             _activeDownloadSurah = null;
             _activeProgress = null;
@@ -106,6 +109,9 @@ class _OfflineDownloadsScreenState
       },
       onError: (_) {
         if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تعذّر حفظ الملفات. راجع المساحة المتاحة.')),
+        );
         setState(() {
           _activeDownloadSurah = null;
           _activeProgress = null;

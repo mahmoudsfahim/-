@@ -152,6 +152,7 @@ class QuranAudioNotifier extends StateNotifier<QuranAudioState> {
   // Transition & completion deduplication guards
   bool _isLoadingAyah = false;
   bool _isDisposed = false;
+  bool _resumeAfterInterruption = false;
   int _playGeneration = 0;
 
   static const String _savedListeningKey = 'last_listening_progress_v1';
@@ -304,6 +305,7 @@ class QuranAudioNotifier extends StateNotifier<QuranAudioState> {
               break;
             case AudioInterruptionType.pause:
             case AudioInterruptionType.unknown:
+              _resumeAfterInterruption = _player.playing && state.currentAyah != null;
               _player.pause();
               break;
           }
@@ -313,7 +315,10 @@ class QuranAudioNotifier extends StateNotifier<QuranAudioState> {
               _player.setVolume(1.0);
               break;
             case AudioInterruptionType.pause:
-              _player.play();
+              if (state.currentAyah != null && _resumeAfterInterruption) {
+                unawaited(_player.play());
+              }
+              _resumeAfterInterruption = false;
               break;
             case AudioInterruptionType.unknown:
               break;
@@ -334,7 +339,7 @@ class QuranAudioNotifier extends StateNotifier<QuranAudioState> {
 
     // Sync active Ayah seamlessly via ConcatenatingAudioSource currentIndexStream
     _currentIndexSub = _player.currentIndexStream.listen((idx) {
-      if (_isDisposed || _isLoadingAyah) return;
+      if (_isDisposed || _isLoadingAyah || state.currentAyah == null) return;
       if (idx == null || idx < 0 || idx >= _currentPlaylist.length) return;
 
       _currentPlaylistIndex = idx;
@@ -354,7 +359,7 @@ class QuranAudioNotifier extends StateNotifier<QuranAudioState> {
     });
 
     _playerStateSub = _player.playerStateStream.listen((playerState) {
-      if (_isDisposed) return;
+      if (_isDisposed || state.currentAyah == null) return;
       final isPlaying = playerState.playing;
       final isBuffering =
           playerState.processingState == ProcessingState.buffering ||
@@ -379,13 +384,13 @@ class QuranAudioNotifier extends StateNotifier<QuranAudioState> {
     });
 
     _positionSub = _player.positionStream.listen((pos) {
-      if (!_isDisposed) {
+      if (!_isDisposed && state.currentAyah != null) {
         state = state.copyWith(position: pos);
       }
     });
 
     _durationSub = _player.durationStream.listen((dur) {
-      if (!_isDisposed && dur != null) {
+      if (!_isDisposed && state.currentAyah != null && dur != null) {
         state = state.copyWith(duration: dur);
       }
     });
@@ -638,6 +643,7 @@ class QuranAudioNotifier extends StateNotifier<QuranAudioState> {
   }) async {
     if (_isDisposed) return;
 
+    _clipOwner = null;
     final resolvedScope = scope ??
         (singleOnly
             ? AudioPlaybackScope.singleAyah
@@ -724,7 +730,9 @@ class QuranAudioNotifier extends StateNotifier<QuranAudioState> {
             initialIndex: _currentPlaylistIndex,
             initialPosition: Duration.zero,
           );
+          if (_isDisposed || generation != _playGeneration) return;
           await _player.setSpeed(state.speed);
+          if (_isDisposed || generation != _playGeneration) return;
 
           _isLoadingAyah = false;
           unawaited(_player.play());
@@ -757,6 +765,44 @@ class QuranAudioNotifier extends StateNotifier<QuranAudioState> {
     }
   }
 
+  // just_audio_background supports a single active platform player.
+  // Practice and lesson clips share that player without updating Quran progress.
+  Object? _clipOwner;
+
+  Future<void> stopClip(Object owner) async {
+    if (!_isDisposed && identical(_clipOwner, owner)) await stop();
+  }
+
+  Future<void> playClip(Object owner, AudioSource source, {VoidCallback? onReady}) async {
+    if (_isDisposed) return;
+    final stopped = stop();
+    final generation = _playGeneration;
+    _clipOwner = owner;
+    _currentPlaylist = [];
+    _currentPlaylistIndex = 0;
+    bool current() => !_isDisposed && generation == _playGeneration;
+    try {
+      await stopped;
+      if (!current()) return;
+      final session = await AudioSession.instance;
+      if (!current()) return;
+      await session.configure(const AudioSessionConfiguration.music());
+      if (!current()) return;
+      await _player.setLoopMode(LoopMode.off);
+      if (!current()) return;
+      await _player.setSpeed(1.0);
+      if (!current()) return;
+      await _player.setAudioSource(source);
+      if (!current()) return;
+      onReady?.call();
+      await _player.play();
+    } catch (_) {
+      if (current()) rethrow;
+    } finally {
+      if (current()) await stopClip(owner);
+    }
+  }
+
   Future<void> togglePlayPause() async {
     if (_player.playing) {
       if (state.currentAyah != null) {
@@ -771,6 +817,8 @@ class QuranAudioNotifier extends StateNotifier<QuranAudioState> {
   }
 
   Future<void> stop() async {
+    _clipOwner = null;
+    _resumeAfterInterruption = false;
     final ayahToSave = state.currentAyah;
     _playGeneration++;
     _isLoadingAyah = false;

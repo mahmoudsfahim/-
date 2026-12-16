@@ -19,7 +19,7 @@ class DailyVerse {
 }
 
 class DailyVerseService {
-  static const List<DailyVerse> _verses = [
+  static const List<DailyVerse> verses = [
     DailyVerse(
       text: 'أَلَا بِذِكْرِ اللَّهِ تَطْمَئِنُّ الْقُلُوبُ',
       surahName: 'الرعد',
@@ -144,7 +144,7 @@ class DailyVerseService {
       surahName: 'الحديد',
       surahNumber: 57,
       ayahNumber: 4,
-      pageNumber: 537,
+      pageNumber: 538,
     ),
     DailyVerse(
       text: 'مَا يَفْتَحِ اللَّهُ لِلنَّاسِ مِنْ رَحْمَةٍ فَلَا مُمْسِكَ لَهَا',
@@ -173,8 +173,8 @@ class DailyVerseService {
     final now = DateTime.now();
     // Deterministic index per day
     final dayOfYear = now.difference(DateTime(now.year, 1, 1)).inDays;
-    final index = (dayOfYear + now.year) % _verses.length;
-    return _verses[index];
+    final index = (dayOfYear + now.year) % verses.length;
+    return verses[index];
   }
 
   /// مزامنة «آية اليوم» مع ودجت الشاشة الرئيسية في أندرويد

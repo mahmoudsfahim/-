@@ -21,6 +21,7 @@ void main() async {
     FlutterError.presentError(details);
   };
   PlatformDispatcher.instance.onError = (Object error, StackTrace stack) {
+    FlutterError.reportError(FlutterErrorDetails(exception: error, stack: stack));
     return true;
   };
 
@@ -31,14 +32,9 @@ void main() async {
       androidNotificationOngoing: true,
       androidNotificationIcon: 'mipmap/ic_launcher',
     );
-  } catch (_) {}
-  try {
-    await NotificationService.initialize();
-    await NotificationService.syncMonthlyHijriNotifications();
-  } catch (_) {}
-  try {
-    await DailyVerseService.syncHomeWidget();
-  } catch (_) {}
+  } catch (error, stack) {
+    FlutterError.reportError(FlutterErrorDetails(exception: error, stack: stack));
+  }
   runApp(
     const ProviderScope(
       child: JoodQuranApp(enableUpdateCheck: true),
@@ -83,11 +79,19 @@ class _JoodQuranAppState extends ConsumerState<JoodQuranApp> {
   void _scheduleStartupTasks() {
     if (_startupTasksStarted || !mounted) return;
     _startupTasksStarted = true;
+    unawaited(DailyVerseService.syncHomeWidget());
+    final notifications = NotificationService.initialize().then(
+      (_) => true,
+      onError: (Object error, StackTrace stack) {
+        FlutterError.reportError(FlutterErrorDetails(exception: error, stack: stack));
+        return false;
+      },
+    );
     _startupTimer = Timer(const Duration(milliseconds: 1350), () async {
       if (!mounted) return;
-      await NotificationService.syncMonthlyHijriNotifications(
-        promptPermission: true,
-      );
+      if (await notifications && mounted) {
+        await NotificationService.syncMonthlyHijriNotifications(promptPermission: true);
+      }
       if (!mounted) return;
       final service = ref.read(appUpdateServiceProvider);
       await AppUpdateDialog.checkAndPrompt(

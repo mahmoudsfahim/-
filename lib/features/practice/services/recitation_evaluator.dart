@@ -214,8 +214,6 @@ class RecitationEvaluator {
             .toList(),
         totalScore: 0,
         memorizationScore: 0,
-        pronunciationScore: 0,
-        tajweedScore: 0,
         correctWordsCount: 0,
         totalWordsCount: canonicalWords.length,
         tajweedNotes: const [
@@ -391,13 +389,6 @@ class RecitationEvaluator {
         .round()
         .clamp(0, 100);
 
-    final int pronScore = n > 0
-        ? (((((correctCount + attentionCount * (strictness == EvaluationStrictness.beginner ? 1.0 : 0.45)) / n) * 100) -
-                (extraCount * (strictness == EvaluationStrictness.advanced ? 4 : 3))))
-            .round()
-            .clamp(0, 100)
-        : 0;
-
     // Tajweed checks tailored to the selected level
     final List<String> tajweedNotes = [];
     if (strictness == EvaluationStrictness.advanced && extractedSpots.isNotEmpty) {
@@ -415,33 +406,25 @@ class RecitationEvaluator {
       }
     } else if (strictness == EvaluationStrictness.beginner) {
       tajweedNotes.add(
-        'تم التقييم بمستوى المبتدئ (كلمات فقط)؛ انتقل إلى «متوسط» أو «متقن» عند إتقان حفظ الكلمات.',
+        'يركز مستوى المبتدئ على مطابقة الكلمات فقط.',
       );
     }
 
     // Distinguish completely wrong verse / noise vs partial mistakes vs full match
     final RecitationStatus finalStatus;
     final String statusDesc;
-    final int tajweedScore;
 
     if (correctCount == 0 && substitutedCount == 0 && attentionCount == 0) {
       finalStatus = RecitationStatus.unclearAudio;
       statusDesc = 'الكلام المسموع لا يطابق كلمات الآية المطلوبة';
-      tajweedScore = 0;
       tajweedNotes.insert(0, 'تم سماع: "$spokenTranscript" وهو لا يطابق الآية المطلوبة.');
     } else if (missingCount > 0 || substitutedCount > 0 || attentionCount > 0 || extraCount > 0) {
       finalStatus = RecitationStatus.hasMistakes;
       final issueCount = missingCount + substitutedCount + attentionCount + extraCount;
       statusDesc = 'تمت المطابقة: $correctCount من $n كلمة صحيحة (يوجد $issueCount ملاحظات)';
-      tajweedScore = strictness == EvaluationStrictness.beginner
-          ? memScore
-          : (strictness == EvaluationStrictness.advanced
-              ? (pronScore - (substitutedCount * 6 + missingCount * 5 + extraCount * 5)).clamp(0, 100)
-              : pronScore);
     } else {
       finalStatus = RecitationStatus.matched;
       statusDesc = 'تلاوة مطابقة لجميع كلمات الآية بفضل الله ($correctCount / $n)';
-      tajweedScore = strictness == EvaluationStrictness.beginner ? 100 : 95;
       if (extractedSpots.isNotEmpty && strictness != EvaluationStrictness.beginner) {
         tajweedNotes.add(
           strictness == EvaluationStrictness.advanced
@@ -451,25 +434,11 @@ class RecitationEvaluator {
       }
     }
 
-    final int overallScore = switch (strictness) {
-      EvaluationStrictness.beginner =>
-        ((memScore * 0.80) + (pronScore * 0.20)).round().clamp(0, 100),
-      EvaluationStrictness.intermediate =>
-        ((memScore * 0.45) + (pronScore * 0.35) + (tajweedScore * 0.20)).round().clamp(0, 100),
-      EvaluationStrictness.advanced =>
-        ((memScore * 0.35) + (pronScore * 0.35) + (tajweedScore * 0.30)).round().clamp(0, 100),
-    };
-
+    // A transcript only supports text alignment, not acoustic grading.
+    final overallScore = finalStatus == RecitationStatus.unclearAudio ? 0 : memScore;
     final String summaryFeedback;
     if (finalStatus == RecitationStatus.matched) {
-      summaryFeedback = switch (strictness) {
-        EvaluationStrictness.beginner =>
-          'أحسنت! تم حفظ ونطق جميع كلمات الآية (${canonicalWords.length} كلمة) بنجاح على مستوى المبتدئ.',
-        EvaluationStrictness.intermediate =>
-          'ممتاز! تمت مطابقة كلمات الآية (${canonicalWords.length} كلمة) وتشكيلها ونطقها بمستوى المتوسط.',
-        EvaluationStrictness.advanced =>
-          'ما شاء الله! تمت مطابقة الآية (${canonicalWords.length} كلمة) بمستوى المتقن؛ استمع للقارئ لمراجعة أزمنة المدود والغنن.',
-      };
+      summaryFeedback = 'تطابقت كلمات النص المفرّغ مع الآية. راجع النطق والتجويد مع معلّم.';
     } else if (finalStatus == RecitationStatus.unclearAudio) {
       summaryFeedback =
           'الكلام المسجّل ("$spokenTranscript") لم يطابق كلمات الآية المحددة. تأكد من تلاوة الآية المطلوبة بوضوح.';
@@ -485,8 +454,6 @@ class RecitationEvaluator {
       words: orderedWords,
       totalScore: overallScore,
       memorizationScore: memScore,
-      pronunciationScore: pronScore,
-      tajweedScore: tajweedScore,
       correctWordsCount: correctCount,
       totalWordsCount: canonicalWords.length,
       tajweedNotes: tajweedNotes,

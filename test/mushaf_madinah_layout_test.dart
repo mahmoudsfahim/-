@@ -32,6 +32,9 @@ class _StubUserProgressNotifier extends StateNotifier<UserProgressState>
   Future<void> recordPageRead(int page) async {}
 
   @override
+  Future<void> rememberPage(int page) async {}
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
@@ -245,6 +248,50 @@ void main() {
     await pumpMushafAtSize(const Size(820, 1100));
     expect(find.byType(SingleChildScrollView), findsNothing);
     expect(find.byType(MadinahAyahMedallion), findsWidgets);
+    expect(tester.takeException(), isNull);
+
+    // 3. Phone Landscape (844x390) - responsive centered container, horizontal lines, no collapse
+    await pumpMushafAtSize(const Size(844, 390));
+    expect(find.byType(SingleChildScrollView), findsOneWidget);
+    expect(find.byType(MadinahAyahMedallion), findsWidgets);
+    expect(tester.takeException(), isNull);
+
+    // Top header and bottom page number remain pinned outside SingleChildScrollView
+    final scrollFinder = find.byType(SingleChildScrollView);
+    expect(
+      find.descendant(of: scrollFinder, matching: find.text('٣')),
+      findsNothing,
+    );
+    expect(find.text('٣'), findsOneWidget);
+    expect(
+      find.descendant(of: scrollFinder, matching: find.text('سورة البقرة')),
+      findsNothing,
+    );
+    expect(find.text('سورة البقرة'), findsOneWidget);
+
+    final scrollRect = tester.getRect(scrollFinder);
+    expect(scrollRect.width, lessThanOrEqualTo(844 * 0.85 + 1.0));
+
+    // All 15 horizontal line rows stay strictly non-overlapping top-to-bottom
+    final rowsInScroll = tester.widgetList<Row>(
+      find.descendant(of: scrollFinder, matching: find.byType(Row)),
+    ).toList();
+    expect(rowsInScroll.length, 15);
+
+    double? prevTop;
+    for (final rowFinder in find.descendant(of: scrollFinder, matching: find.byType(Row)).evaluate()) {
+      final box = rowFinder.renderObject as RenderBox;
+      final topLeft = box.localToGlobal(Offset.zero);
+      expect(box.size.height, greaterThanOrEqualTo(24.0));
+      if (prevTop != null) {
+        expect(topLeft.dy, greaterThan(prevTop));
+      }
+      prevTop = topLeft.dy;
+    }
+
+    // 4. Rotate back to Phone Portrait (390x844) -> restores non-scrolling 15-line fit
+    await pumpMushafAtSize(const Size(390, 844));
+    expect(find.byType(SingleChildScrollView), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }

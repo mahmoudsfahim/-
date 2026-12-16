@@ -13,6 +13,12 @@ class DownloadProgress {
   final bool isDownloading;
   final String? error;
 
+  bool get complete =>
+      !isDownloading &&
+      error == null &&
+      totalAyahs > 0 &&
+      downloadedAyahs == totalAyahs;
+
   const DownloadProgress({
     this.surahNumber = 0,
     this.downloadedAyahs = 0,
@@ -24,17 +30,49 @@ class DownloadProgress {
 }
 
 class AudioDownloadService {
-  final Dio _dio = Dio(
-    BaseOptions(
-      connectTimeout: const Duration(seconds: 15),
-      receiveTimeout: const Duration(seconds: 25),
-    ),
-  );
+  final Dio _dio;
+  final Future<Directory> Function() _documents;
+  final int cacheLimitBytes;
+  AudioDownloadService({
+    Dio? dio,
+    Future<Directory> Function()? documents,
+    this.cacheLimitBytes = 100 * 1024 * 1024,
+  }) : _documents = documents ?? getApplicationDocumentsDirectory,
+       _dio =
+           dio ??
+           Dio(
+             BaseOptions(
+               connectTimeout: const Duration(seconds: 15),
+               receiveTimeout: const Duration(seconds: 25),
+             ),
+           );
 
   CancelToken? _currentCancelToken;
 
+  // Automatic prefetches live separately from explicit offline downloads.
+  // Stop prefetching at the budget rather than evicting files in an active playlist.
+  static const _cache = '_prefetch';
+  Future<void>? _scan;
+  int _used = 0;
+  int _epoch = 0;
+  Future<void> _measureCache(Directory cache) async {
+    final epoch = _epoch;
+    int size = 0;
+    if (await cache.exists()) {
+      await for (final entry in cache.list(
+        recursive: true,
+        followLinks: false,
+      )) {
+        if (entry is File && entry.path.endsWith('.mp3')) {
+          size += await entry.length();
+        }
+      }
+    }
+    if (epoch == _epoch) _used = size;
+  }
+
   Future<Directory> _getAudioDir() async {
-    final appDir = await getApplicationDocumentsDirectory();
+    final appDir = await _documents();
     final audioDir = Directory(p.join(appDir.path, 'quran_audio_offline'));
     if (!await audioDir.exists()) {
       await audioDir.create(recursive: true);
@@ -46,6 +84,35 @@ class AudioDownloadService {
     final sStr = surahNumber.toString().padLeft(3, '0');
     final aStr = ayahNumberInSurah.toString().padLeft(3, '0');
     return '$sStr$aStr.mp3';
+  }
+
+  Future<bool> _valid(File file) async {
+    if (!await file.exists() || await file.length() <= 500) return false;
+    final handle = await file.open();
+    try {
+      final h = await handle.read(3);
+      return h.length == 3 &&
+          ((h[0] == 0x49 && h[1] == 0x44 && h[2] == 0x33) ||
+              (h[0] == 0xff && (h[1] & 0xe0) == 0xe0));
+    } finally {
+      await handle.close();
+    }
+  }
+
+  // Never expose partially written audio as a completed download.
+  Future<void> _fetch(String url, File target, CancelToken? token) async {
+    final part = File(
+      '${target.path}.${DateTime.now().microsecondsSinceEpoch}.part',
+    );
+    try {
+      await _dio.download(url, part.path, cancelToken: token);
+      if (token?.isCancelled == true || !await _valid(part)) {
+        throw const FormatException('Incomplete audio');
+      }
+      await part.rename(target.path);
+    } finally {
+      if (await part.exists()) await part.delete();
+    }
   }
 
   /// Get local File if ayah audio is already downloaded, or null
@@ -62,9 +129,11 @@ class AudioDownloadService {
         _formatFileName(surahNumber, ayahNumberInSurah),
       );
       final file = File(filePath);
-      if (await file.exists() && (await file.length()) > 500) {
-        return file;
-      }
+      if (await _valid(file)) return file;
+      final cached = File(
+        p.join(baseDir.path, _cache, reciterId, p.basename(filePath)),
+      );
+      if (await _valid(cached)) return cached;
     } catch (_) {}
     return null;
   }
@@ -77,23 +146,41 @@ class AudioDownloadService {
     String url,
   ) async {
     try {
-      final baseDir = await _getAudioDir();
-      final reciterDir = Directory(p.join(baseDir.path, reciterId));
-      if (!await reciterDir.exists()) {
-        await reciterDir.create(recursive: true);
-      }
-      final filePath = p.join(reciterDir.path, _formatFileName(surahNumber, ayahNumberInSurah));
-      final file = File(filePath);
-      if (await file.exists() && await file.length() > 500) {
+      final epoch = _epoch;
+      final existing = await getLocalAyahAudioFile(
+        reciterId,
+        surahNumber,
+        ayahNumberInSurah,
+      );
+      if (existing != null) return existing;
+      final base = await _getAudioDir();
+      final cache = Directory(p.join(base.path, _cache));
+      await (_scan ??= _measureCache(cache));
+      if (epoch != _epoch || _used >= cacheLimitBytes) return null;
+      final dir = await Directory(
+        p.join(cache.path, reciterId),
+      ).create(recursive: true);
+      final file = File(
+        p.join(dir.path, _formatFileName(surahNumber, ayahNumberInSurah)),
+      );
+      final part = File(
+        '${file.path}.${DateTime.now().microsecondsSinceEpoch}.part',
+      );
+      try {
+        await _dio.download(url, part.path);
+        if (!await _valid(part)) return null;
+        final size = await part.length();
+        if (epoch != _epoch || size + _used > cacheLimitBytes) return null;
+        _used += size;
+        try {
+          await part.rename(file.path);
+        } catch (_) {
+          if (epoch == _epoch) _used -= size;
+          rethrow;
+        }
         return file;
-      }
-
-      final tempPath = '$filePath.tmp';
-      await _dio.download(url, tempPath);
-      final tempFile = File(tempPath);
-      if (await tempFile.exists() && await tempFile.length() > 500) {
-        await tempFile.rename(filePath);
-        return File(filePath);
+      } finally {
+        if (await part.exists()) await part.delete();
       }
     } catch (_) {}
     return null;
@@ -108,11 +195,13 @@ class AudioDownloadService {
     try {
       final baseDir = await _getAudioDir();
       final reciterDir = Directory(p.join(baseDir.path, reciterId));
-      if (!await reciterDir.exists()) return false;
+      if (totalAyahs <= 0 || !await reciterDir.exists()) return false;
 
       for (int i = 1; i <= totalAyahs; i++) {
-        final f = File(p.join(reciterDir.path, _formatFileName(surahNumber, i)));
-        if (!await f.exists()) return false;
+        final f = File(
+          p.join(reciterDir.path, _formatFileName(surahNumber, i)),
+        );
+        if (!await _valid(f)) return false;
       }
       return true;
     } catch (_) {
@@ -127,7 +216,15 @@ class AudioDownloadService {
     required int totalAyahs,
   }) async* {
     _currentCancelToken?.cancel();
-    _currentCancelToken = CancelToken();
+    final token = CancelToken();
+    _currentCancelToken = token;
+    if (totalAyahs <= 0) {
+      yield DownloadProgress(
+        surahNumber: surahNumber,
+        error: 'تعذّر تحديد عدد الآيات',
+      );
+      return;
+    }
 
     final baseDir = await _getAudioDir();
     final reciterDir = Directory(p.join(baseDir.path, reciter.id));
@@ -146,7 +243,7 @@ class AudioDownloadService {
     int successCount = 0;
 
     for (int a = 1; a <= totalAyahs; a++) {
-      if (_currentCancelToken?.isCancelled ?? false) {
+      if (token.isCancelled) {
         yield DownloadProgress(
           surahNumber: surahNumber,
           downloadedAyahs: successCount,
@@ -163,7 +260,7 @@ class AudioDownloadService {
       final destFile = File(destPath);
 
       // Skip already downloaded files
-      if (await destFile.exists() && (await destFile.length()) > 500) {
+      if (await _valid(destFile)) {
         successCount++;
         yield DownloadProgress(
           surahNumber: surahNumber,
@@ -177,26 +274,18 @@ class AudioDownloadService {
 
       final url = reciter.getAyahAudioUrl(surahNumber, a);
 
-      try {
-        await _dio.download(
-          url,
-          destPath,
-          cancelToken: _currentCancelToken,
-        );
-        successCount++;
-      } catch (e) {
-        if (e is DioException && CancelToken.isCancel(e)) {
-          return;
-        }
-        // Retry once with 1 second delay
-        await Future.delayed(const Duration(seconds: 1));
+      for (int attempt = 0; attempt < 2 && !token.isCancelled; attempt++) {
         try {
-          await _dio.download(url, destPath, cancelToken: _currentCancelToken);
+          await _fetch(url, destFile, token);
           successCount++;
+          break;
         } catch (_) {
-          // If individual ayah fails, proceed with warning
+          if (attempt == 0 && !token.isCancelled) {
+            await Future<void>.delayed(const Duration(seconds: 1));
+          }
         }
       }
+      if (token.isCancelled) return;
 
       yield DownloadProgress(
         surahNumber: surahNumber,
@@ -207,11 +296,16 @@ class AudioDownloadService {
       );
     }
 
+    if (token.isCancelled) return;
+    if (identical(token, _currentCancelToken)) _currentCancelToken = null;
     yield DownloadProgress(
       surahNumber: surahNumber,
       downloadedAyahs: successCount,
       totalAyahs: totalAyahs,
-      progress: 1.0,
+      progress: successCount / totalAyahs,
+      error: successCount == totalAyahs
+          ? null
+          : 'لم يكتمل التحميل. المتبقي ${totalAyahs - successCount} آية. أعد المحاولة لتنزيل الناقص فقط.',
       isDownloading: false,
     );
   }
@@ -225,16 +319,18 @@ class AudioDownloadService {
   Future<void> deleteSurahAudio(String reciterId, int surahNumber) async {
     try {
       final baseDir = await _getAudioDir();
-      final reciterDir = Directory(p.join(baseDir.path, reciterId));
-      if (!await reciterDir.exists()) return;
-
-      final sStr = surahNumber.toString().padLeft(3, '0');
-      final entities = await reciterDir.list().toList();
-      for (final e in entities) {
-        if (e is File && p.basename(e.path).startsWith(sStr)) {
-          await e.delete();
+      final prefix = surahNumber.toString().padLeft(3, '0');
+      for (final parent in [baseDir.path, p.join(baseDir.path, _cache)]) {
+        final dir = Directory(p.join(parent, reciterId));
+        if (!await dir.exists()) continue;
+        await for (final file in dir.list()) {
+          if (file is File && p.basename(file.path).startsWith(prefix)) {
+            await file.delete();
+          }
         }
       }
+      _epoch++;
+      _scan = null;
     } catch (_) {}
   }
 
@@ -243,7 +339,10 @@ class AudioDownloadService {
     try {
       final baseDir = await _getAudioDir();
       int totalBytes = 0;
-      await for (final file in baseDir.list(recursive: true, followLinks: false)) {
+      await for (final file in baseDir.list(
+        recursive: true,
+        followLinks: false,
+      )) {
         if (file is File) {
           totalBytes += await file.length();
         }
@@ -256,6 +355,10 @@ class AudioDownloadService {
 
   /// Delete all audio files from device
   Future<void> clearAllAudio() async {
+    cancelDownload();
+    _epoch++;
+    _scan = null;
+    _used = 0;
     try {
       final baseDir = await _getAudioDir();
       if (await baseDir.exists()) {
